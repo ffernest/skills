@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The bundle ref decision is recorded in ADR 1000 with its reason
-- [ ] The build produces a bundle of real files whose skill set is exactly the upstream promoted skills plus the `enhanced` bucket
-- [ ] The placeholder skill carries both `disable-model-invocation: true` and `policy.allow_implicit_invocation: false`, and a check fails the build when any user-invoked skill lacks either flag
-- [ ] `claude plugin validate --strict` passes on the generated bundle
-- [ ] An install into an isolated home and config directory loads the bundle in Claude Code and in Codex, with no skill listed twice and the user-invoked placeholder hidden from the model
-- [ ] No upstream-owned file differs from `upstream-sync`
-- [ ] CI runs the build, the validation and the existing frontmatter check
+- [x] The bundle ref decision is recorded in ADR 1000 with its reason
+- [x] The build produces a bundle of real files whose skill set is exactly the upstream promoted skills plus the `enhanced` bucket
+- [x] The placeholder skill carries both `disable-model-invocation: true` and `policy.allow_implicit_invocation: false`, and a check fails the build when any user-invoked skill lacks either flag
+- [x] `claude plugin validate --strict` passes on the generated bundle
+- [x] An install into an isolated home and config directory loads the bundle in Claude Code and in Codex, with no skill listed twice and the user-invoked placeholder hidden from the model
+- [x] No upstream-owned file differs from `upstream-sync`
+- [x] CI runs the build, the validation and the existing frontmatter check
