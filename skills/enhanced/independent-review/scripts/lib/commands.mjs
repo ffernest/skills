@@ -35,7 +35,7 @@ import { Blocked, UsageError } from "./outcome.mjs";
 import { writeRecord } from "./record.mjs";
 import { openReview, openRun, reviewFiles, saveRun, sha256, writeJson } from "./run.mjs";
 import { schemaPath } from "./schema.mjs";
-import { assertNoSecrets } from "./secrets.mjs";
+import { SECRET_REASON, assertNoSecrets } from "./secrets.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
 const DEFAULT_TIMEOUT_SECONDS = 600;
@@ -220,7 +220,7 @@ export function record({ "run-dir": runDir, review }) {
     } catch (error) {
       // A report holding a secret is not kept. Any other is moved aside, so the
       // next attempt cannot be answered by it.
-      if (error.reason === "report-secret") {
+      if (error.reason === SECRET_REASON) {
         rmSync(request.reportPath, { force: true });
       } else if (error.attemptsLeft > 0 && existsSync(request.reportPath)) {
         renameSync(request.reportPath, `${request.reportPath}.rejected-${attempt}`);

@@ -4,6 +4,7 @@
 // cannot raise the bound.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Blocked } from "./outcome.mjs";
+import { SECRET_REASON } from "./secrets.mjs";
 
 export const MAX_ATTEMPTS = 3;
 
@@ -16,7 +17,7 @@ const TRANSIENT = new Set([
   "report-schema",
   "report-scope",
   "report-rules",
-  "report-secret",
+  SECRET_REASON,
 ]);
 
 /** The attempts of one review, as kept in the file at `path`. */

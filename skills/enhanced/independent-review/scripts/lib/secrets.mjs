@@ -49,6 +49,8 @@ function readings(text) {
   }
 }
 
+export const SECRET_REASON = "report-secret";
+
 /** Blocks a reply that carries a credential, naming its kind and never itself. */
 export function assertNoSecrets(reply, env = process.env) {
   const texts = readings(reply);
@@ -63,7 +65,7 @@ export function assertNoSecrets(reply, env = process.env) {
   ];
   if (details.length === 0) return;
   throw new Blocked(
-    "report-secret",
+    SECRET_REASON,
     "The reviewer's report carries what looks like a secret, so it is rejected and not kept.",
     [...new Set(details)],
   );

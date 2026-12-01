@@ -174,6 +174,7 @@ for (const [name, definition] of [
   ["has a definition with no argv", {}],
   ["has a definition with an empty argv", { argv: [] }],
   ["has a definition with an unknown field", { argv: ["node"], shell: true }],
+  ["names a parser nothing provides", { argv: ["node"], parser: "toString" }],
 ]) {
   test(`an adapter that ${name} is BLOCKED without a retry`, () => {
     const repo = fixtureRepo();

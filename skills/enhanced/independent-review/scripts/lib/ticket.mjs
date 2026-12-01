@@ -119,15 +119,16 @@ export const acceptanceCriteria = (source) =>
 const STATUS_LINE = /^(?<label>(?:\*\*Status:\*\*|Status:)[ \t]*)(?<value>.*?)(?<tail>[ \t]*)$/;
 
 // The local tracker's words: the triage roles, and wayfinder's two.
-const STATUSES = [
-  "needs-triage",
-  "needs-info",
-  "ready-for-agent",
-  "ready-for-human",
-  "wontfix",
-  "claimed",
-  "resolved",
-];
+export const STATUS = Object.freeze({
+  needsTriage: "needs-triage",
+  needsInfo: "needs-info",
+  readyForAgent: "ready-for-agent",
+  readyForHuman: "ready-for-human",
+  wontfix: "wontfix",
+  claimed: "claimed",
+  resolved: "resolved",
+});
+const STATUSES = Object.values(STATUS);
 
 /** The ticket's native status line: where it is and what it says. */
 export function statusLine(source) {

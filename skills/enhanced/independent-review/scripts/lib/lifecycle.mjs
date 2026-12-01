@@ -10,7 +10,14 @@ import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 import { recordedReport } from "./record.mjs";
 import { openReview, openRun, sha256 } from "./run.mjs";
-import { criteriaItems, locateTicket, readTicket, rewriteTicket, statusLine } from "./ticket.mjs";
+import {
+  STATUS,
+  criteriaItems,
+  locateTicket,
+  readTicket,
+  rewriteTicket,
+  statusLine,
+} from "./ticket.mjs";
 
 export function ticketStatus({ ticket }) {
   const repo = repositoryRoot(process.cwd());
@@ -35,7 +42,7 @@ const distinct = (values) => [...new Set(values)];
  */
 function decide(before, criteria) {
   // Closed as not planned, so there is nothing to reopen or correct.
-  if (before === "wontfix") return { after: before, failed: [], questions: [] };
+  if (before === STATUS.wontfix) return { after: before, failed: [], questions: [] };
 
   const failed = distinct(criteria.filter((c) => c.result === "FAIL").map((c) => c.id));
   const questions = criteria
@@ -43,9 +50,9 @@ function decide(before, criteria) {
     .map(({ id, ambiguity }) => ({ id, question: ambiguity }));
   let after = before;
   if (questions.length > 0) {
-    after = "needs-info";
-  } else if (failed.length > 0 && before === "resolved") {
-    after = "ready-for-agent";
+    after = STATUS.needsInfo;
+  } else if (failed.length > 0 && before === STATUS.resolved) {
+    after = STATUS.readyForAgent;
   }
   return { after, failed, questions };
 }
