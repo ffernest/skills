@@ -11,7 +11,7 @@
 - [x] A dirty working tree is refused unless a clean isolated snapshot can be made; uncommitted changes are never discarded
 - [x] The report records branch, target SHA, requested reviewer and model, and per-criterion results with evidence; branch and SHA never appear in the ticket
 - [ ] UNVERIFIED is reported when tests cannot run, and is never counted as PASS or FAIL
-- [ ] SUPERSEDED is only reported with a cited approved decision
+- [ ] SUPERSEDED is only reported with a cited committed decision (the spec or an ADR)
 - [x] A legacy resolved ticket with no history or worktree can be audited (design T09)
 - [x] Helper CLI tests run in CI against fixture repos, using a mock adapter that returns canned reports (T12, T13)
 

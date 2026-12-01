@@ -10,9 +10,9 @@
 - [x] The report records the served model from the host's own usage data (T01)
 - [x] A report whose served model differs from the configured model is rejected and the run ends BLOCKED
 - [x] Model aliases are refused in config; only full model IDs are accepted
-- [x] Write tools and the subagent tool are denied to the reviewer
+- [ ] The file-editing tools and the subagent tool are denied to the reviewer, which runs commands only in its isolated snapshot
 - [x] Private code is only sent once the adapter is authorised in config
-- [ ] No secrets appear in reports or logs
+- [ ] A report holding a credential of a well-known format is rejected and not kept; other secrets are not detected
 
 ## Comments
 
