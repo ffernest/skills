@@ -1,0 +1,48 @@
+name: Enhanced bundle
+
+# Downstream checks for the `enhanced-engineering-skills` bundle (ADR 1000).
+# Kept apart from check.yml, which is upstream's.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+      - main
+
+jobs:
+  bundle:
+    name: Build, validate and install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The versions the install behaviour was verified on.
+      - name: Install harness CLIs
+        run: npm install --global @anthropic-ai/claude-code@2.1.333 @openai/codex@0.172.0
+
+      - name: Check frontmatter
+        run: npm run check-frontmatter
+
+      - name: Test the bundle build
+        run: node --test scripts/enhanced/*.test.mjs
+
+      - name: Build the bundle
+        run: node scripts/enhanced/build-bundle.mjs --out "$RUNNER_TEMP/bundle"
+
+      - name: Validate the bundle
+        run: claude plugin validate "$RUNNER_TEMP/bundle" --strict
+
+      - name: Install into isolated homes
+        run: node scripts/enhanced/smoke-install.mjs

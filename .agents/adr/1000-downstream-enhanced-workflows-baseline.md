@@ -56,9 +56,32 @@ The generated distribution is a directory of real copied skill folders (no symli
 - **Antigravity:** a native `.antigravity-plugin/plugin.json`, and, for a marketplace route, a release zip of the bundle with a `sha256`, because Antigravity marketplace entries accept only archive sources and do not convert Claude plugins.
 - **Cursor:** `.cursor-plugin/plugin.json`, or skills.sh, to be verified in S0.
 
-Pinned installs use a ref: Claude Code and Codex both accept `owner/repo@ref`. Which ref carries the generated bundle (a `dist` branch, or tags on `main`) is decided in S0, because the generated root manifests must not collide with upstream's on any branch that merges `upstream-sync`.
+Pinned installs use a ref: Claude Code and Codex both accept `owner/repo@ref`. Which ref carries the generated bundle is decided in [the bundle ref update](#update-2026-12-01-bundle-ref) below, because the generated root manifests must not collide with upstream's on any branch that merges `upstream-sync`.
 
 ### Fresh contexts and invocation flags
 
 - Codex's v2 `spawn_agent` defaults `fork_turns` to `all`, so the subagent inherits the parent's history. Every downstream skill that dispatches a Codex subagent asks for `fork_turns: "none"` (v1: omit `fork_context`), as the fresh-context rule in `CLAUDE.md` requires.
 - Codex ignores `disable-model-invocation` and Claude Code ignores `allow_implicit_invocation`, both verified. Every user-invoked downstream skill carries both flags.
+
+## Update, 2026-12-01: bundle ref
+
+**Decision (the user's): a `dist` branch plus immutable release tags.**
+
+- `dist` is an orphan branch that holds build output only. It shares no history with `develop`, `main` or `upstream-sync`, is never merged into or from any of them, and is never force-pushed.
+- Each release adds one commit to `dist`, built from a tested commit, and tags it `enhanced-vX.Y.Z`. A tag never moves. The prefix keeps downstream tags apart from upstream's `vX.Y.Z`.
+- To follow releases, install from `ffernest/skills@dist`. To pin one, install from `ffernest/skills@enhanced-vX.Y.Z`.
+- The downstream marketplace entry carries no `version`. Claude Code then versions a git install by its commit SHA, so each `dist` commit counts as an update.
+
+**Reason.** The generated root manifests live only on a branch that never meets `upstream-sync`, so they cannot collide with upstream's. The two refs give users both behaviours: a branch install moves to a new release when updated, which gets fixes to people, and a tag install stays put, which spec story 84 (installable from a pinned ref) needs. The costs are two refs to publish, which one `git push --atomic` covers, and a branch that must never be rewritten.
+
+**Rejected.**
+
+- *Tags on `main`*, as the layout section first put it: a tag carries its commit's tree, so `main` would have to commit the generated root manifests over upstream's.
+- *`dist` without tags*: pinning would be possible by commit SHA only. Claude Code documents SHA refs, and neither harness was tested with one.
+- *Tags without a branch*: no install would ever update. Upgrading would mean adding the marketplace again at the new tag.
+
+**Evidence.** Claude Code 2.1.333 and codex-cli 0.172.0, installing into isolated homes from a probe marketplace served by `git http-backend` on localhost. After a second commit and tag were published, running each harness's update command moved a `dist` install to the new content and left a tag install on the old. Whether either harness runs that update on its own was not tested.
+
+**Not done here.** Nothing publishes `dist` or creates a tag yet. Ticket 18 owns the release gates.
+
+**Also settled by the first slice.** Both harnesses install the generated bundle from its marketplace entry with no `plugin.json`. Each loads every bundled skill once and leaves the user-invoked ones out of what the model is shown. `scripts/enhanced/smoke-install.mjs` checks this in CI. It installs from a local directory, so installing from the published `dist` ref stays untested until that ref exists.
