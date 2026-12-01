@@ -3,16 +3,19 @@
 // enforced. Skills call it instead of repeating its checks in prose. It uses
 // only Node built-ins and git, so it runs from an installed bundle.
 //
-//   prepare --ticket <path> [--isolate]
-//       Pins the checked-out branch's HEAD into an isolated snapshot and writes
-//       the review request. A dirty tree is refused unless --isolate asks for
-//       the committed HEAD alone. Uncommitted changes are left as they are.
-//   run --run-dir <dir> [--adapters-dir <dir>]
+//   prepare --ticket <path> [--isolate] [--reviewers <n>]
+//       Pins the checked-out branch's HEAD, the ticket and the spec, and writes
+//       one review request per reviewer (one unless asked), each with its own
+//       isolated snapshot of that pin. A dirty tree is refused unless --isolate
+//       asks for the committed HEAD alone. Uncommitted changes are left as they
+//       are. When a run has several reviews, `run` and `record` also take
+//       --review <reviewId>.
+//   run --run-dir <dir> [--review <reviewId>] [--adapters-dir <dir>]
 //       external-cli mode: runs the configured adapter under its time limit and
 //       records its report, retrying what another attempt might fix. Nothing is
 //       sent unless the config's authorizedAdapters lists the adapter, which
 //       prepare checks too. --adapters-dir exists for tests.
-//   record --run-dir <dir>
+//   record --run-dir <dir> [--review <reviewId>]
 //       internal mode: records the report a subagent wrote to the request's
 //       reportPath. Each call is one attempt, and a refused report is moved
 //       aside.
@@ -20,15 +23,23 @@
 //       Reads the ticket's status line, plain or bold, and its criteria with
 //       their checkboxes. Changes nothing.
 //   reopen --run-dir <dir>
-//       Applies the run's recorded audit to its ticket. A FAIL unticks that
-//       criterion and takes a resolved ticket to ready-for-agent. An ambiguity
-//       takes a resolved or ready-for-agent ticket to needs-info. Only the
-//       status value and those checkbox marks change. It never ticks a box or
-//       sets resolved.
+//       Applies the run's recorded audit to its ticket, once every review of
+//       the run is recorded. A FAIL from any of them unticks that criterion and
+//       takes a resolved ticket to ready-for-agent. An ambiguity takes a
+//       resolved or ready-for-agent ticket to needs-info. Only the status value
+//       and those checkbox marks change. It never ticks a box or sets resolved.
+//       Immediately before writing, it checks that the branch and HEAD, the
+//       ticket and the spec are still as the audit pinned them. If any moved,
+//       it blocks as stale-audit and changes nothing.
 //
-// A run has three attempts at its one review (lib/attempts.mjs). No report is
-// accepted once the snapshot, the repository or the requirements have changed
-// since prepare (lib/integrity.mjs), or if it carries what looks like a secret
+// Reports and tickets are replaced atomically. `run` and `record` lock their
+// review for as long as they last, and `reopen` locks the tracker while it
+// writes. A held lock blocks a command at once, as report-locked or
+// tracker-locked.
+//
+// Each review has three attempts (lib/attempts.mjs). No report is accepted once
+// its snapshot, the repository or the requirements have changed since prepare
+// (lib/integrity.mjs), or if it carries what looks like a secret
 // (lib/secrets.mjs).
 //
 // Every command prints one JSON object on stdout. Exit codes:
@@ -38,16 +49,21 @@
 //   3  BLOCKED, do not work round {"ok": false, "outcome": "BLOCKED",
 //                                  "reason", "message", "details"}
 //      A refusal of an attempt adds "attempts", the {reason, details} of each
-//      one so far, and "attemptsLeft". When that is 0 the run is closed.
+//      one so far, and "attemptsLeft". When that is 0 the review is closed.
 import { parseArgs } from "node:util";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 
 const COMMANDS = {
-  prepare: { handler: prepare, required: ["ticket"], switches: ["isolate"] },
-  run: { handler: run, required: ["run-dir"], optional: ["adapters-dir"] },
-  record: { handler: record, required: ["run-dir"] },
+  prepare: {
+    handler: prepare,
+    required: ["ticket"],
+    optional: ["reviewers"],
+    switches: ["isolate"],
+  },
+  run: { handler: run, required: ["run-dir"], optional: ["review", "adapters-dir"] },
+  record: { handler: record, required: ["run-dir"], optional: ["review"] },
   reopen: { handler: reopen, required: ["run-dir"] },
   "ticket-status": { handler: ticketStatus, required: ["ticket"] },
 };

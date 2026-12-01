@@ -43,18 +43,24 @@ When the config is missing, show the user both shapes and let them choose the mo
    - `external-cli`: `run --run-dir <runDir>`. It runs the adapter, retries and records the report. Let it finish: with every attempt timing out it takes three times `timeoutSeconds`, so give the command that long, in the background if your host needs it.
    - `internal`: dispatch one subagent as below, wait for it, then `record --run-dir <runDir>`. A subagent that failed or timed out still gets its `record`, which counts the attempt. The report file is the reviewer's alone: record it as written.
 
-From `prepare` until the report is recorded, the repository stays as it is: no commit and no edit, by you or anyone you dispatch.
+From `prepare` until every review is recorded, the repository stays as it is: no commit and no edit, by you or anyone you dispatch.
 
 The review is done when `run` or `record` prints `"ok": true` with `reportJson` and `reportMarkdown`.
 
+## Several reviewers
+
+For more than one opinion on the same code, use one run. `prepare --reviewers <n>` pins HEAD, the ticket and the spec once and prints `reviews`, each with its own `reviewId`, `requestPath` and snapshot. Give each `run` or `record` its `--review <reviewId>`. Dispatch the `internal` reviewers together, one subagent per `requestPath`. The run is done when every review is recorded, and any review that ends BLOCKED leaves the whole run BLOCKED.
+
 ## Attempts
 
-A run has three **attempts** at its one review. A retry is the same review again, never a new review round. The CLI keeps the count, and a refusal from `run` or `record` says what is left in `attemptsLeft`:
+Each review has three **attempts**. A retry is the same review again, never a new review round. The CLI keeps the count, and a refusal from `run` or `record` says what is left in `attemptsLeft`:
 
 - **Above 0**, which only `record` prints: dispatch a new subagent with the same prompt, then `record` again. The refusal's details stay with you, so the new reviewer judges for itself.
-- **0**: the run is BLOCKED and closed. Preparing another run, for another three attempts, waits for the user.
+- **0**: the run is BLOCKED and this review is closed. Preparing another run, for another three attempts, waits for the user.
 
 On `source-changed`, a watched file or HEAD differs from what `prepare` saw, so no report of this run counts. Show the user the listed paths. The CLI restored nothing, and the `repository:` paths are the user's to keep or undo.
+
+On `report-locked`, another `run` or `record` of this review is still going, so wait for it to end. Deleting a leftover lock is the user's call.
 
 ## Dispatching the internal reviewer
 

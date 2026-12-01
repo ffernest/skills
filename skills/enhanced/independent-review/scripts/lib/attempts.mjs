@@ -1,7 +1,7 @@
-// How often one run may ask for its review, and when the run is over. A retry is
-// another attempt at the same review under the same review ID, so only a record
-// counts as a review. The count is kept in the run folder, so repeating a
-// command cannot raise the bound.
+// How often one review may be asked for, and when it is over. A retry is another
+// attempt at the same review under the same review ID, so only a record counts
+// as a review. The count is kept in the run folder, so repeating a command
+// cannot raise the bound.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Blocked } from "./outcome.mjs";
@@ -20,8 +20,8 @@ const TRANSIENT = new Set([
   "report-secret",
 ]);
 
-export function attemptLog(runDir) {
-  const path = join(runDir, "attempts.json");
+export function attemptLog(runDir, reviewId) {
+  const path = join(runDir, `${reviewId}.attempts.json`);
   const failed = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
   const left = () =>
     failed.some(({ reason }) => !TRANSIENT.has(reason))
@@ -43,7 +43,7 @@ export function attemptLog(runDir) {
       throw withHistory(
         new Blocked(
           "run-closed",
-          "This run's review has already ended BLOCKED. Once the cause is fixed, prepare a new run.",
+          "This review has already ended BLOCKED. Once the cause is fixed, prepare a new run.",
           failed.map(({ reason }, index) => `attempt ${index + 1}: ${reason}`),
         ),
       );

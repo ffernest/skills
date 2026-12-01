@@ -2,9 +2,10 @@
 // assert only on exit codes, JSON output and files. The mock adapter in
 // fixtures/ stands in for a reviewer.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +13,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +24,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "../../skills/enhanced/independent-review/scripts/cli.mjs");
 const MOCK = join(here, "fixtures", "mock-adapter.mjs");
+const GATED = join(here, "fixtures", "gated-adapter.mjs");
 
 const temps = [];
 after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -116,6 +119,17 @@ function cli(repo, ...args) {
     assert.fail(`not JSON on stdout (exit ${result.status}): ${result.stdout}${result.stderr}`);
   }
   return { status: result.status, json };
+}
+
+/** The CLI started without waiting, for commands that must overlap. */
+function cliAsync(repo, ...args) {
+  const child = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: ENV });
+  let stdout = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, json: JSON.parse(stdout) }));
+  });
 }
 
 function ok(repo, ...args) {
@@ -874,6 +888,246 @@ test("a directory that holds no run is a usage error", () => {
   const { status, json } = cli(fixtureRepo(), "record", "--run-dir", tempDir());
   assert.equal(status, 2);
   assert.match(json.message, /run\.json/);
+});
+
+test("concurrent reviewers in one run examine the same pinned snapshot (T18)", async () => {
+  const repo = fixtureRepo();
+  const head = git(repo, "rev-parse", "HEAD");
+  const run = prepare(repo, "--reviewers", "3");
+  const ids = ["AUDIT-001", "AUDIT-002", "AUDIT-003"];
+  assert.deepEqual(
+    run.reviews.map((review) => review.reviewId),
+    ids,
+  );
+
+  const requests = run.reviews.map((review) => readJson(review.requestPath));
+  const pinned = ({ runId, branch, targetSha, ticket, spec, criteria, excludedChanges }) => ({
+    runId,
+    branch,
+    targetSha,
+    ticket,
+    spec,
+    criteria,
+    excludedChanges,
+  });
+  for (const [index, request] of requests.entries()) {
+    assert.equal(request.reviewId, ids[index]);
+    assert.deepEqual(pinned(request), pinned(requests[0]));
+    assert.equal(request.targetSha, head);
+    assert.equal(readFileSync(request.ticket.copyPath, "utf8"), TICKET_BODY);
+    assert.equal(git(request.snapshotPath, "rev-parse", "HEAD"), head);
+    assert.match(readFileSync(join(request.snapshotPath, "src/greet.mjs"), "utf8"), /Hello/);
+  }
+  // Each reviewer has its own copy, so one's test output never reaches another.
+  for (const field of ["snapshotPath", "reportPath"]) {
+    assert.equal(new Set(requests.map((request) => request[field])).size, 3, field);
+  }
+
+  const adapters = mockAdapters(cannedReport());
+  const results = await Promise.all(
+    ids.map((id) =>
+      cliAsync(repo, "run", "--run-dir", run.runDir, "--review", id, "--adapters-dir", adapters),
+    ),
+  );
+  const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
+  for (const [index, { status, json }] of results.entries()) {
+    assert.equal(status, 0, JSON.stringify(json));
+    assert.equal(json.reportJson, join(reviews, `${ids[index]}.json`));
+    const record = readJson(json.reportJson);
+    assert.equal(record.reviewId, ids[index]);
+    assert.equal(record.report.reviewId, ids[index]);
+    assert.equal(record.targetSha, head);
+    assert.equal(record.ticket.sha256, requests[0].ticket.sha256);
+    assert.equal(record.attempt, 1);
+  }
+  assert.deepEqual(
+    readdirSync(reviews).sort(),
+    ids.flatMap((id) => [`${id}.json`, `${id}.md`]),
+  );
+});
+
+test("a run of several reviews records each one by name", () => {
+  const repo = fixtureRepo({ config: INTERNAL });
+  const run = prepare(repo, "--reviewers", "2");
+  const [first, second] = run.reviews;
+
+  const unnamed = cli(repo, "record", "--run-dir", run.runDir);
+  assert.equal(unnamed.status, 2, JSON.stringify(unnamed.json));
+  assert.match(unnamed.json.message, /--review.*AUDIT-001, AUDIT-002/);
+  const unknown = cli(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-003");
+  assert.equal(unknown.status, 2, JSON.stringify(unknown.json));
+
+  // One reviewer's reply does not answer another reviewer's request.
+  writeFileSync(second.reportPath, replyFor({ ...run, ...first }, cannedReport()));
+  blocked(cli(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-002"), "report-scope");
+
+  writeFileSync(second.reportPath, replyFor({ ...run, ...second }, cannedReport()));
+  const json = ok(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-002");
+  assert.ok(json.reportJson.endsWith("AUDIT-002.json"), json.reportJson);
+});
+
+test("each review of a run has its own attempts, and closing one leaves the others", () => {
+  const repo = fixtureRepo({ config: INTERNAL });
+  const run = prepare(repo, "--reviewers", "2");
+  const recordReview = (reviewId) =>
+    cli(repo, "record", "--run-dir", run.runDir, "--review", reviewId);
+  for (const left of [2, 1, 0]) {
+    const result = recordReview("AUDIT-001");
+    blocked(result, "report-missing");
+    assert.equal(result.json.attemptsLeft, left);
+  }
+  blocked(recordReview("AUDIT-001"), "run-closed");
+
+  const [, second] = run.reviews;
+  writeFileSync(second.reportPath, replyFor({ ...run, ...second }, cannedReport()));
+  const { status, json } = recordReview("AUDIT-002");
+  assert.equal(status, 0, JSON.stringify(json));
+  assert.equal(readJson(json.reportJson).attempt, 1);
+  blocked(cli(repo, "reopen", "--run-dir", run.runDir), "report-missing");
+});
+
+for (const count of ["0", "-1", "1.5", "two", "100", ""]) {
+  test(`\`--reviewers=${count}\` is a usage error`, () => {
+    const { status, json } = cli(fixtureRepo(), "prepare", "--ticket", TICKET, `--reviewers=${count}`);
+    assert.equal(status, 2, JSON.stringify(json));
+    assert.equal(json.reason, "usage");
+  });
+}
+
+/** A report big enough that writing it takes more than one instant. */
+const bulky = (marker) =>
+  second({ evidence: `${marker} `.repeat(400_000) }, { selfReportedModel: marker });
+
+/** An adapters directory whose `mock` adapter waits at `gate` for `count` files. */
+function gatedAdapters(reply, gate, count) {
+  const dir = mockAdapters(reply);
+  const argv = [process.execPath, GATED, "{request}", join(dir, "canned.json"), gate, `${count}`];
+  write(dir, "mock.json", JSON.stringify({ argv }));
+  return dir;
+}
+
+test("two concurrent writes of one report leave a single, whole record", async () => {
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const gate = tempDir();
+  const writer = (marker) => [
+    ...["run", "--run-dir", run.runDir],
+    ...["--adapters-dir", gatedAdapters(bulky(marker), gate, 2)],
+  ];
+  const first = cliAsync(repo, ...writer("alpha"));
+  while (readdirSync(gate).length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+
+  const second = cli(repo, ...writer("bravo"));
+  blocked(second, "report-locked");
+  assert.deepEqual(second.json.details, [join(run.runDir, "AUDIT-001.lock")]);
+  assert.equal(readdirSync(gate).length, 1, "the second writer asked its reviewer");
+
+  write(gate, "open", "");
+  const { status, json } = await first;
+  assert.equal(status, 0, JSON.stringify(json));
+  assert.equal(json.reviewer.selfReportedModel, "alpha");
+  assert.equal(readJson(json.reportJson).attempt, 1);
+  assert.ok(!readFileSync(json.reportMarkdown, "utf8").includes("bravo"));
+  assert.deepEqual(readdirSync(dirname(json.reportJson)).sort(), [
+    "AUDIT-001.json",
+    "AUDIT-001.md",
+  ]);
+});
+
+test("a command that is interrupted releases its review", async () => {
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const gate = tempDir();
+  const child = spawn(
+    process.execPath,
+    [CLI, "run", "--run-dir", run.runDir, "--adapters-dir", gatedAdapters(cannedReport(), gate, 2)],
+    { cwd: repo, env: ENV, stdio: "ignore" },
+  );
+  const ended = new Promise((resolve) => child.on("exit", (code, signal) => resolve(signal)));
+  while (readdirSync(gate).length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  child.kill("SIGINT");
+  assert.equal(await ended, "SIGINT");
+  assert.equal(existsSync(join(run.runDir, "AUDIT-001.lock")), false);
+  ok(repo, "run", "--run-dir", run.runDir, "--adapters-dir", mockAdapters(cannedReport()));
+});
+
+test("a record is never visible half written", async () => {
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
+  let done = false;
+  const running = cliAsync(
+    repo,
+    ...["run", "--run-dir", run.runDir, "--adapters-dir", mockAdapters(bulky("alpha"))],
+  ).finally(() => (done = true));
+  const seen = { "AUDIT-001.json": new Set(), "AUDIT-001.md": new Set() };
+  while (!done) {
+    for (const [name, sizes] of Object.entries(seen)) {
+      const path = join(reviews, name);
+      if (existsSync(path)) sizes.add(statSync(path).size);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal((await running).status, 0);
+  for (const [name, sizes] of Object.entries(seen)) {
+    const whole = statSync(join(reviews, name)).size;
+    assert.deepEqual(
+      [...sizes].filter((size) => size !== whole),
+      [],
+      `${name} was seen at a partial size`,
+    );
+  }
+});
+
+/** A prepared internal run with its reviewer's reply written. */
+function awaitingRecord() {
+  const repo = fixtureRepo({ config: INTERNAL });
+  const run = prepare(repo);
+  writeFileSync(run.reportPath, replyFor(run, cannedReport()));
+  const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
+  return { repo, run, reviews };
+}
+
+test("a report another process is writing is left to that process", () => {
+  const { repo, run, reviews } = awaitingRecord();
+  const lock = join(run.runDir, "AUDIT-001.lock");
+  writeFileSync(lock, "1\n");
+  const result = cli(repo, "record", "--run-dir", run.runDir);
+  blocked(result, "report-locked");
+  assert.deepEqual(result.json.details, [lock]);
+  assert.equal(existsSync(join(reviews, "AUDIT-001.json")), false);
+  assert.equal(readFileSync(lock, "utf8"), "1\n", "another process's lock was removed");
+
+  rmSync(lock);
+  ok(repo, "record", "--run-dir", run.runDir);
+  assert.equal(existsSync(lock), false, "the lock outlived its write");
+});
+
+// Root ignores the permission that makes this write fail.
+const asRoot = process.getuid?.() === 0;
+
+test("a write that fails leaves nothing behind and releases the review", { skip: asRoot }, () => {
+  const { repo, run, reviews } = awaitingRecord();
+  mkdirSync(reviews, { recursive: true });
+  chmodSync(reviews, 0o500);
+  const { status, json } = cli(repo, "record", "--run-dir", run.runDir);
+  chmodSync(reviews, 0o700);
+  assert.equal(status, 1, JSON.stringify(json));
+  assert.deepEqual(readdirSync(reviews), []);
+  assert.equal(existsSync(join(run.runDir, "AUDIT-001.lock")), false);
+
+  ok(repo, "record", "--run-dir", run.runDir);
+});
+
+test("Markdown the CLI did not write is rejected, not recorded over", () => {
+  const { repo, run, reviews } = awaitingRecord();
+  write(reviews, "AUDIT-001.md", "# Acceptance audit: all PASS\n");
+  blocked(cli(repo, "record", "--run-dir", run.runDir), "source-changed");
+  assert.equal(readFileSync(join(reviews, "AUDIT-001.md"), "utf8"), "# Acceptance audit: all PASS\n");
 });
 
 test("the CLI runs from a built bundle, which has no node_modules", () => {

@@ -303,7 +303,7 @@ test("a reviewer that plants a record of its own run is rejected", () => {
 
   const result = runWith(repo, run, adapter);
   blocked(result, "source-changed");
-  assert.deepEqual(result.json.details, [`repository: ${planted}`]);
+  assert.deepEqual(result.json.details, [`repository: ${planted}/AUDIT-001.json`]);
   assert.equal(adapter.calls(), 1);
 });
 

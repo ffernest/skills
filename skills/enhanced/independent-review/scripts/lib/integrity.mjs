@@ -11,7 +11,9 @@ import { join, relative } from "node:path";
 import { headOf, trackedPaths, uncommittedPaths, untrackedPaths } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 
-const BASELINE = "baseline.json";
+// One of each per review, since a run's reviews are checked at the same time.
+const baselinePath = (runDir, { reviewId }) => join(runDir, `${reviewId}.baseline.json`);
+const indexPath = (runDir, { reviewId }) => join(runDir, `${reviewId}.check.index`);
 const MOST_LISTED = 50;
 
 function fingerprint(path) {
@@ -40,15 +42,21 @@ function watchedState(runDir, { repository, requestPath, reportDir }, request) {
   state["snapshot: HEAD"] = headOf(snapshotPath);
   watch("snapshot", snapshotPath, [
     ...trackedPaths(repository, targetSha),
-    ...untrackedPaths(snapshotPath, targetSha, join(runDir, "check.index")),
+    ...untrackedPaths(snapshotPath, targetSha, indexPath(runDir, request)),
   ]);
 
   // Watched by name: the requirements, since the tracker may be ignored, and
-  // this run's report folder. Reports do not count as changes, but only the CLI
-  // may create this one, after its last check.
+  // this review's record. Reports do not count as changes, but only the CLI may
+  // write these two, after its last check.
   state["repository: HEAD"] = headOf(repository);
-  const named = [ticket.path, spec?.path, relative(repository, reportDir)].filter(Boolean);
+  const folder = relative(repository, reportDir);
+  const record = ["json", "md"].map((kind) => join(folder, `${request.reviewId}.${kind}`));
+  const named = [ticket.path, spec?.path, ...record].filter(Boolean);
   watch("repository", repository, [...uncommittedPaths(repository), ...named]);
+  // The run's other reviews share the folder, so it may appear, but only as a
+  // real directory.
+  const found = fingerprint(reportDir);
+  state[`repository: ${folder}`] = found === "directory" ? "absent" : found;
 
   const handedOver = [requestPath, ticket.copyPath, spec?.copyPath].filter(Boolean);
   watch(
@@ -61,11 +69,11 @@ function watchedState(runDir, { repository, requestPath, reportDir }, request) {
 
 export function takeBaseline(runDir, run, request) {
   const state = watchedState(runDir, run, request);
-  writeFileSync(join(runDir, BASELINE), JSON.stringify(state));
+  writeFileSync(baselinePath(runDir, request), JSON.stringify(state));
 }
 
 export function assertUntouched(runDir, run, request) {
-  const before = JSON.parse(readFileSync(join(runDir, BASELINE), "utf8"));
+  const before = JSON.parse(readFileSync(baselinePath(runDir, request), "utf8"));
   const now = watchedState(runDir, run, request);
   const changed = Object.keys({ ...before, ...now })
     .filter((key) => before[key] !== now[key])
