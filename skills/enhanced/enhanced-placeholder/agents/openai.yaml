@@ -1,5 +1,0 @@
-interface:
-  display_name: "Enhanced Placeholder"
-  short_description: "Confirm the enhanced bundle is installed"
-policy:
-  allow_implicit_invocation: false

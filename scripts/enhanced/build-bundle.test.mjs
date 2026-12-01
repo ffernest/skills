@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join, relative, dirname } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
@@ -89,7 +90,7 @@ test("the bundle's skills are exactly the upstream promoted skills plus the enha
     )
     .sort();
   assert.deepEqual(skillDirs(out), expected);
-  assert.ok(expected.includes("skills/enhanced/enhanced-placeholder"));
+  assert.ok(expected.includes("skills/enhanced/review-resolve"));
 });
 
 test("the bundle carries downstream marketplace metadata and no plugin manifest", () => {
@@ -169,12 +170,46 @@ test("an output directory with content in it is refused and left alone", () => {
   assert.deepEqual(readdirSync(out), ["keep.txt"]);
 });
 
-test("the placeholder's source carries both invocation flags", () => {
-  const dir = join(repo, "skills", "enhanced", "enhanced-placeholder");
-  assert.match(readFileSync(join(dir, "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
-  assert.match(
-    readFileSync(join(dir, "agents", "openai.yaml"), "utf8"),
-    /^policy:\n  allow_implicit_invocation: false$/m,
+// The build only catches a skill carrying one flag without the other. A skill
+// carrying neither looks model-invoked to it, so every downstream skill is named
+// here with the way it is meant to be reached.
+const USER_INVOKED = ["review-resolve"];
+const MODEL_INVOKED = ["acceptance-audit", "independent-review"];
+
+function invocationFlags(name) {
+  const dir = join(repo, "skills", "enhanced", name);
+  const source = readFileSync(join(dir, "SKILL.md"), "utf8");
+  const codex = parse(readFileSync(join(dir, "agents", "openai.yaml"), "utf8"));
+  return {
+    disableModelInvocation: parse(source.match(/^---\n([\s\S]*?)\n---/)[1])[
+      "disable-model-invocation"
+    ],
+    allowImplicitInvocation: codex.policy?.allow_implicit_invocation,
+  };
+}
+
+for (const name of USER_INVOKED) {
+  test(`${name} is user-invoked: it carries both invocation flags`, () => {
+    assert.deepEqual(invocationFlags(name), {
+      disableModelInvocation: true,
+      allowImplicitInvocation: false,
+    });
+  });
+}
+
+for (const name of MODEL_INVOKED) {
+  test(`${name} is model-invoked: it carries neither invocation flag`, () => {
+    assert.deepEqual(invocationFlags(name), {
+      disableModelInvocation: undefined,
+      allowImplicitInvocation: undefined,
+    });
+  });
+}
+
+test("every downstream skill is named as user-invoked or model-invoked", () => {
+  assert.deepEqual(
+    skillDirs(join(repo, "skills", "enhanced")),
+    [...USER_INVOKED, ...MODEL_INVOKED].sort(),
   );
 });
 

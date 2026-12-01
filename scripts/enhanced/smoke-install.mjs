@@ -7,7 +7,7 @@
 //   node scripts/enhanced/smoke-install.mjs [claude] [codex]
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -18,9 +18,10 @@ import { parse } from "yaml";
 
 const PLUGIN = "enhanced-engineering-skills";
 const ID = `${PLUGIN}@enhanced-skills`;
-const PLACEHOLDER = "enhanced-placeholder";
-// A sentence found only in the placeholder's body, never in its description.
-const PLACEHOLDER_BODY = "bundle is installed. Do nothing else.";
+const ORCHESTRATOR = "review-resolve";
+// A sentence found only in its body, never in its description.
+const ORCHESTRATOR_BODY = "An audit **writes reports only**.";
+const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;
 
 const harnesses = process.argv.slice(2);
@@ -63,6 +64,26 @@ function bundledSkills() {
   });
 }
 
+/** Runs the helper CLI from the harness's own installed copy, outside any node_modules. */
+async function assertInstalledCliRuns(harness) {
+  const config = join(scratch, harness, "config");
+  const installed = readdirSync(config, { recursive: true }).filter((path) =>
+    path.endsWith(CLI),
+  );
+  assert.ok(installed.length > 0, `${harness}: the install holds no ${CLI}`);
+  for (const path of installed) {
+    // With no command it must load every module, then report a usage error.
+    const error = await run(process.execPath, [join(config, path)], {
+      PATH: process.env.PATH,
+    }).then(
+      () => assert.fail(`${harness}: the CLI accepted an empty command line`),
+      (failure) => failure,
+    );
+    assert.equal(error.code, 2, `${harness}: ${error.stderr}`);
+    assert.equal(JSON.parse(error.stdout).reason, "usage");
+  }
+}
+
 /** The plugin's entries in a rendered "- plugin:skill: description" list. */
 function listedSkills(text) {
   return [...text.matchAll(new RegExp(`^- ${PLUGIN}:([a-z0-9-]+)(?=:|$)`, "gm"))].map(
@@ -77,7 +98,10 @@ function textBlocks(messages) {
 }
 
 function assertModelSees(blocks, skills, harness) {
-  assert.ok(!blocks.join("\n").includes(PLACEHOLDER), `${harness}: the model can see ${PLACEHOLDER}`);
+  assert.ok(
+    !blocks.join("\n").includes(ORCHESTRATOR),
+    `${harness}: the model can see ${ORCHESTRATOR}`,
+  );
   assert.deepEqual(
     blocks.flatMap(listedSkills).sort(),
     skills.filter((s) => !s.userInvoked).map((s) => s.name).sort(),
@@ -132,10 +156,10 @@ async function checkClaude(skills) {
 
     assertModelSees(await prompt("hi"), skills, "claude");
 
-    const invoked = await prompt(`/${PLUGIN}:${PLACEHOLDER}`);
+    const invoked = await prompt(`/${PLUGIN}:${ORCHESTRATOR}`);
     assert.ok(
-      invoked.join("\n").includes(PLACEHOLDER_BODY),
-      `claude: typing /${PLUGIN}:${PLACEHOLDER} did not load the skill`,
+      invoked.join("\n").includes(ORCHESTRATOR_BODY),
+      `claude: typing /${PLUGIN}:${ORCHESTRATOR} did not load the skill`,
     );
   } finally {
     stub.closeAllConnections();
@@ -194,14 +218,15 @@ try {
   );
   const skills = bundledSkills();
   assert.ok(
-    skills.some((s) => s.name === PLACEHOLDER && s.userInvoked),
-    `${PLACEHOLDER} is missing from the bundle or not user-invoked`,
+    skills.some((s) => s.name === ORCHESTRATOR && s.userInvoked),
+    `${ORCHESTRATOR} is missing from the bundle or not user-invoked`,
   );
   for (const harness of harnesses) {
     const check = { claude: checkClaude, codex: checkCodex }[harness];
     assert.ok(check, `unknown harness ${harness}`);
     const { stdout } = await run(harness, ["--version"], { PATH: process.env.PATH, HOME: scratch });
     await check(skills);
+    await assertInstalledCliRuns(harness);
     console.log(`${harness} (${stdout.trim()}): ${skills.length} skills loaded once each, user-invoked ones hidden from the model`);
   }
 } finally {

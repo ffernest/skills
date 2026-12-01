@@ -35,7 +35,8 @@ jobs:
       - name: Check frontmatter
         run: npm run check-frontmatter
 
-      - name: Test the bundle build
+      # Also fails unless each named orchestrator carries both invocation flags.
+      - name: Test the bundle build and the helper CLI
         run: node --test scripts/enhanced/*.test.mjs
 
       - name: Build the bundle
