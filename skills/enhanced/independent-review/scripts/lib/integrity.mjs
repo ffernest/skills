@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { headOf, trackedPaths, uncommittedPaths, untrackedPaths } from "./git.mjs";
+import { REVIEWS_AREA, headOf, trackedPaths, uncommittedPaths, untrackedPaths } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 
 // One of each per review, since a run's reviews are checked at the same time.
@@ -39,9 +39,10 @@ function watchedState(runDir, { repository, requestPath, reportDir }, request) {
   };
 
   const { snapshotPath, targetSha, ticket, spec } = request;
+  const tracked = trackedPaths(repository, targetSha);
   state["snapshot: HEAD"] = headOf(snapshotPath);
   watch("snapshot", snapshotPath, [
-    ...trackedPaths(repository, targetSha),
+    ...tracked,
     ...untrackedPaths(snapshotPath, targetSha, indexPath(runDir, request)),
   ]);
 
@@ -52,7 +53,10 @@ function watchedState(runDir, { repository, requestPath, reportDir }, request) {
   const folder = relative(repository, reportDir);
   const record = ["json", "md"].map((kind) => join(folder, `${request.reviewId}.${kind}`));
   const named = [ticket.path, spec?.path, ...record].filter(Boolean);
-  watch("repository", repository, [...uncommittedPaths(repository), ...named]);
+  // Every committed file too, since an index flag such as assume-unchanged keeps
+  // an edit out of git status.
+  const committed = tracked.filter((path) => !REVIEWS_AREA.test(path));
+  watch("repository", repository, [...committed, ...uncommittedPaths(repository), ...named]);
   // The run's other reviews share the folder, so it may appear, but only as a
   // real directory.
   const found = fingerprint(reportDir);

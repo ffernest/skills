@@ -261,6 +261,23 @@ test("a reviewer that edits the original repository is rejected, and nothing is 
   assert.equal(read(repo, "src/greet.mjs"), BROKEN, "the CLI never discards a file's content");
 });
 
+// git status says nothing about a file with either flag set.
+for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+  test(`an edit to the repository hidden by ${flag} is still rejected (T04)`, () => {
+    const repo = fixtureRepo({ config: internal() });
+    const run = prepare(repo);
+    git(repo, "update-index", flag, "src/greet.mjs");
+    write(repo, "src/greet.mjs", BROKEN);
+    assert.equal(git(repo, "status", "--porcelain"), "", "git status is blind to the edit");
+
+    const result = subagent(repo, run, replyFor(run));
+    blocked(result, "source-changed");
+    assert.deepEqual(result.json.details, ["repository: src/greet.mjs"]);
+    assert.deepEqual(recorded(repo), []);
+    assert.equal(read(repo, "src/greet.mjs"), BROKEN, "nothing is reverted");
+  });
+}
+
 test("a reviewer that edits an uncommitted ticket is rejected", () => {
   const repo = fixtureRepo({ files: { ".gitignore": ".scratch/\n" } });
   const step = () => ({ write: { [join(repo, TICKET)]: "# 01\n" }, reply: report() });
