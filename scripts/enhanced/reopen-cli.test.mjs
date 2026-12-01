@@ -3,63 +3,36 @@
 // repository. Reviews use internal mode: the test writes the reviewer's report,
 // then `record` accepts it.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  TICKET,
+  cli,
+  cliAsync,
+  cliAt,
+  blocked as blockedBy,
+  fixtureRepo,
+  git,
+  internal,
+  ok,
+  replyFor,
+  report,
+  tempDir,
+  write,
+} from "./fixtures/review-harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const CLI = join(here, "../../skills/enhanced/independent-review/scripts/cli.mjs");
-
-const temps = [];
-after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
-
-function tempDir() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "reopen-cli-test-")));
-  temps.push(dir);
-  return dir;
-}
-
-/** Run directories land here, so they are removed with everything else. */
-const scratch = tempDir();
-
-const ENV = {
-  PATH: process.env.PATH,
-  HOME: scratch,
-  TMPDIR: scratch,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Fixture",
-  GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-  GIT_COMMITTER_NAME: "Fixture",
-  GIT_COMMITTER_EMAIL: "fixture@example.invalid",
-};
-
-function write(root, path, content) {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
-}
-
-function git(repo, ...args) {
-  const result = spawnSync("git", args, { cwd: repo, env: ENV, encoding: "utf8" });
-  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout.trim();
-}
-
-const TICKET = ".scratch/greeting/issues/01-greet.md";
 
 // The local ticket template of upstream `to-tickets`, as a resolved ticket.
 const RESOLVED = `# 01: Greet by name
@@ -78,58 +51,19 @@ const RESOLVED = `# 01: Greet by name
 const SPEC = ".scratch/greeting/spec.md";
 const SPEC_TEXT = "# Spec: Greeting\n\nGreet people.\n";
 
-function fixtureRepo(ticket = RESOLVED, files = {}) {
-  const repo = tempDir();
-  write(repo, "src/greet.mjs", "export const greet = (name) => `Hello, ${name}`;\n");
-  write(
-    repo,
-    "docs/adr/0001-greeting.md",
-    "# Greeting\n\nStatus: accepted\n\nThe user approved dropping the stranger greeting.\n",
-  );
-  write(
-    repo,
-    "docs/agents/review-config.json",
-    JSON.stringify({ version: 1, reviewer: { mode: "internal", model: "reviewer-model-1" } }),
-  );
-  write(repo, TICKET, ticket);
-  for (const [path, content] of Object.entries(files)) write(repo, path, content);
-  git(repo, "init", "--quiet", "-b", "main");
-  git(repo, "add", "-A");
-  git(repo, "commit", "--quiet", "-m", "squashed history");
-  return repo;
-}
-
-function cli(repo, ...args) {
-  const result = spawnSync(process.execPath, [CLI, ...args], {
-    cwd: repo,
-    env: ENV,
-    encoding: "utf8",
+function ticketRepo(ticket = RESOLVED, files = {}) {
+  return fixtureRepo({
+    config: internal(),
+    message: "squashed history",
+    files: {
+      // No spec unless a test gives one.
+      [SPEC]: null,
+      "docs/adr/0001-greeting.md":
+        "# Greeting\n\nStatus: accepted\n\nThe user approved dropping the stranger greeting.\n",
+      [TICKET]: ticket,
+      ...files,
+    },
   });
-  let json;
-  try {
-    json = JSON.parse(result.stdout);
-  } catch {
-    assert.fail(`not JSON on stdout (exit ${result.status}): ${result.stdout}${result.stderr}`);
-  }
-  return { status: result.status, json };
-}
-
-/** The CLI started without waiting, for commands that must overlap. */
-function cliAsync(repo, ...args) {
-  const child = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: ENV });
-  let stdout = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
-  return new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", (status) => resolve({ status, json: JSON.parse(stdout) }));
-  });
-}
-
-function ok(repo, ...args) {
-  const { status, json } = cli(repo, ...args);
-  assert.equal(status, 0, JSON.stringify(json, null, 2));
-  assert.equal(json.ok, true);
-  return json;
 }
 
 const PASS = {
@@ -170,22 +104,9 @@ function writeReport(run, review, results) {
       remedy: "Default the name to stranger.",
       disposition: "OPEN",
     }));
-  writeFileSync(
-    review.reportPath,
-    JSON.stringify({
-      schemaVersion: 1,
-      runId: run.runId,
-      reviewId: review.reviewId,
-      operation: "acceptance-audit",
-      axis: "acceptance",
-      targetSha: run.targetSha,
-      selfReportedModel: null,
-      criteria,
-      findings,
-      limitations: [],
-      errors: [],
-    }),
-  );
+  const ids = { runId: run.runId, reviewId: review.reviewId, targetSha: run.targetSha };
+  const reply = report({ selfReportedModel: null, criteria, findings });
+  writeFileSync(review.reportPath, replyFor(ids, reply));
 }
 
 /** Prepares a run of one review and writes that reviewer's report. */
@@ -214,7 +135,7 @@ function edited(source, ...replacements) {
 }
 
 test("a FAIL reopens a resolved ticket and unticks only that criterion (T14)", () => {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = audited(repo, [PASS, FAIL, PASS]);
   const head = git(repo, "rev-parse", "HEAD");
   assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED), "recording changes no ticket");
@@ -235,7 +156,7 @@ test("a FAIL reopens a resolved ticket and unticks only that criterion (T14)", (
 });
 
 function reopened(ticket, results) {
-  const repo = fixtureRepo(ticket);
+  const repo = ticketRepo(ticket);
   const run = audited(repo, results);
   const json = ok(repo, "reopen", "--run-dir", run.runDir);
   return { repo, run, json, bytes: ticketBytes(repo) };
@@ -380,7 +301,7 @@ test("a requirement replaced by a cited, approved decision does not reopen (T11)
 
 for (const result of ["PASS", "FAIL"]) {
   test(`a report that calls an ambiguous requirement ${result} is rejected`, () => {
-    const repo = fixtureRepo();
+    const repo = ticketRepo();
     const base = result === "PASS" ? PASS : FAIL;
     const { status, json } = cli(repo, ...recording(repo, [PASS, PASS, { ...base, ambiguity: QUESTION }]));
     assert.equal(status, 3, JSON.stringify(json));
@@ -397,7 +318,7 @@ for (const [form, label] of [
 
   test(`ticket-status reads a ${form} status line and each checkbox, changing nothing`, () => {
     const ticket = edited(inForm("resolved"), ["- [x] greet trims", "- [ ] greet trims"]);
-    const repo = fixtureRepo(ticket);
+    const repo = ticketRepo(ticket);
     const json = ok(repo, "ticket-status", "--ticket", TICKET);
     assert.equal(json.ticket, TICKET);
     assert.equal(json.status, "resolved");
@@ -464,12 +385,6 @@ test("every other byte of the ticket survives a reopen", () => {
   assert.deepEqual(bytes, Buffer.from(expected.join("")));
 });
 
-function blockedBy(result, reason) {
-  assert.equal(result.status, 3, JSON.stringify(result.json, null, 2));
-  assert.equal(result.json.outcome, "BLOCKED");
-  assert.equal(result.json.reason, reason, result.json.message);
-}
-
 const STATUS = "**Status:** resolved";
 
 for (const [name, ticket] of [
@@ -480,7 +395,7 @@ for (const [name, ticket] of [
   ["an empty status", edited(RESOLVED, [STATUS, "**Status:**"])],
 ]) {
   test(`a ticket with ${name} is neither read nor changed`, () => {
-    const repo = fixtureRepo(ticket);
+    const repo = ticketRepo(ticket);
     blockedBy(cli(repo, "ticket-status", "--ticket", TICKET), "status-line");
     const run = audited(repo, [PASS, FAIL, PASS]);
     blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "status-line");
@@ -489,7 +404,7 @@ for (const [name, ticket] of [
 }
 
 test("a ticket that is not valid UTF-8 is not rewritten", () => {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const latin1 = Buffer.from(`${RESOLVED}\nCafé\n`, "latin1");
   writeFileSync(join(repo, TICKET), latin1);
   git(repo, "commit", "--quiet", "-am", "latin-1 ticket");
@@ -499,14 +414,14 @@ test("a ticket that is not valid UTF-8 is not rewritten", () => {
 });
 
 test("reopen needs a recorded audit: a reviewer's reply on disk is not enough", () => {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = reviewed(repo, [PASS, FAIL, PASS]);
   blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "report-missing");
   assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
 });
 
 test("a record whose report no longer passes the rules changes nothing", () => {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = audited(repo, [PASS, PASS, PASS]);
   const record = JSON.parse(readFileSync(run.reportJson, "utf8"));
   // A FAIL that no finding backs.
@@ -526,7 +441,7 @@ for (const [name, change] of [
   ["had a criterion reworded", ["greet with no name", "greet with an empty name"]],
 ]) {
   test(`a ticket that ${name} since the audit is not changed`, () => {
-    const repo = fixtureRepo();
+    const repo = ticketRepo();
     const run = audited(repo, [PASS, FAIL, PASS]);
     const moved = edited(RESOLVED, change);
     writeFileSync(join(repo, TICKET), moved);
@@ -555,7 +470,7 @@ test("an old audit cannot reopen a ticket that was resolved again after later wo
 
 /** A resolved ticket, with a spec, whose audit found a defect in AC2. */
 function auditedWithDefect(files = { [SPEC]: SPEC_TEXT }) {
-  const repo = fixtureRepo(RESOLVED, files);
+  const repo = ticketRepo(RESOLVED, files);
   return { repo, run: audited(repo, [PASS, FAIL, PASS]) };
 }
 
@@ -612,7 +527,7 @@ test("a spec that appears after the audit invalidates it", () => {
 });
 
 test("a stale audit is refused even when it would change nothing", () => {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = audited(repo, [PASS, PASS, PASS]);
   git(repo, "commit", "--quiet", "--allow-empty", "-m", "later work");
   staleReopen({ repo, run }, /HEAD/);
@@ -620,7 +535,7 @@ test("a stale audit is refused even when it would change nothing", () => {
 
 /** A run of two reviews, with the first `outcomes.length` of them recorded. */
 function auditedTwice(...outcomes) {
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = ok(repo, "prepare", "--ticket", TICKET, "--reviewers", "2");
   outcomes.forEach((results, index) => {
     const review = run.reviews[index];
@@ -683,7 +598,7 @@ for (const [name, forge] of [
   ["has no receipt in its run", (run) => rmSync(join(run.runDir, "AUDIT-001.record.sha256"))],
 ]) {
   test(`a record that ${name} changes nothing`, () => {
-    const repo = fixtureRepo();
+    const repo = ticketRepo();
     const run = audited(repo, [PASS, FAIL, PASS]);
     forge(run);
     blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "record-untrusted");
@@ -712,7 +627,7 @@ test("concurrent reopens of one ticket never lose or mix their edits", async () 
     AC2: ["- [x] greet with no name", "- [ ] greet with no name"],
   };
   for (let round = 0; round < 5; round += 1) {
-    const repo = fixtureRepo();
+    const repo = ticketRepo();
     const runs = [audited(repo, [FAIL, PASS, PASS]), audited(repo, [PASS, FAIL, PASS])];
     const results = await Promise.all(
       runs.map((run) => cliAsync(repo, "reopen", "--run-dir", run.runDir)),
@@ -770,17 +685,13 @@ test("a built bundle reads and reopens a ticket without node_modules", () => {
   assert.equal(build.status, 0, build.stderr);
   const installed = join(bundle, "skills/enhanced/independent-review/scripts/cli.mjs");
 
-  const repo = fixtureRepo();
+  const repo = ticketRepo();
   const run = audited(repo, [PASS, FAIL, PASS]);
   for (const args of [
     ["reopen", "--run-dir", run.runDir],
     ["ticket-status", "--ticket", TICKET],
   ]) {
-    const result = spawnSync(process.execPath, [installed, ...args], {
-      cwd: repo,
-      env: ENV,
-      encoding: "utf8",
-    });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const { status, json } = cliAt(installed, repo, ...args);
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
   }
 });
