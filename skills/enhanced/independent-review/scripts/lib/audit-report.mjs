@@ -26,10 +26,11 @@ function reject(reason, details) {
 }
 
 /**
- * The report in `reply`, if it answers `request` and keeps every rule.
- * `readDocument(path)` gives the text a decision may be quoted from, or null.
+ * The report in `reply`, if it answers `request` and keeps every rule. `pinned`
+ * reads what the audit judged: `code(path)` gives a file's bytes and
+ * `document(path)` the text a decision may be quoted from, or null.
  */
-export function acceptReport(request, reply, readDocument) {
+export function acceptReport(request, reply, pinned) {
   let report;
   try {
     report = JSON.parse(reply);
@@ -47,9 +48,10 @@ export function acceptReport(request, reply, readDocument) {
     ...coverageErrors(request.criteria, report.criteria),
     ...findingErrors(request.criteria, report),
     ...report.criteria.flatMap((criterion) =>
-      [...resultErrors(request, report, criterion, readDocument)].map(
-        (error) => `${criterion.id}: ${error}`,
-      ),
+      [
+        ...locationErrors(criterion.codeLocations, pinned.code),
+        ...resultErrors(request, report, criterion, pinned.document),
+      ].map((error) => `${criterion.id}: ${error}`),
     ),
   ]);
   return report;
@@ -84,6 +86,31 @@ function findingErrors(requested, report) {
     }
   }
   return errors;
+}
+
+/** A repository-relative path with no ".", ".." or doubled separator in it. */
+const isPlainPath = (path) => posix.normalize(path) === path && !/^(\/|\.\.\/)/.test(path);
+
+const NEWLINE = 0x0a;
+
+/** The lines in a file, counting a last one that has no newline. */
+function lineCount(bytes) {
+  const ended = bytes.reduce((count, byte) => count + (byte === NEWLINE), 0);
+  return bytes.length > 0 && bytes.at(-1) !== NEWLINE ? ended + 1 : ended;
+}
+
+// A citation is evidence only if it points at something. Missing behaviour is
+// cited where the reviewer looked for it.
+function* locationErrors(locations, readCode) {
+  for (const { path, line } of locations) {
+    if (!isPlainPath(path)) {
+      yield `${path} is not a plain repository-relative path`;
+      continue;
+    }
+    const bytes = readCode(path);
+    if (bytes === null) yield `${path} is not a file at the target SHA`;
+    else if (line !== null && line > lineCount(bytes)) yield `${path} has no line ${line}`;
+  }
 }
 
 /** What each result has to show for itself. */
@@ -123,7 +150,7 @@ const squash = (text) => text.replace(/\s+/g, " ").trim();
 // `approval`. What can be checked is that the decision exists and says what is
 // quoted, in a document that could carry one.
 function* citationErrors(request, { document, quote }, readDocument) {
-  if (posix.normalize(document) !== document || /^(\/|\.\.\/)/.test(document)) {
+  if (!isPlainPath(document)) {
     yield `${document} is not a plain repository-relative path`;
   } else if (!document.endsWith(".md")) {
     yield `${document} is not a .md decision document. Code cannot supersede a requirement.`;

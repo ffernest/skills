@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acceptReport, unverifiedIds } from "./audit-report.mjs";
-import { decisionReader, openReview, openRun, receiptPath, sha256 } from "./commands.mjs";
+import { openReview, openRun, pinnedReader, receiptPath, sha256 } from "./commands.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
@@ -31,11 +31,7 @@ function recordedReport({ repository, request, runDir, reportJson }) {
   }
   const text = readFileSync(reportJson, "utf8");
   const { report } = JSON.parse(text);
-  const accepted = acceptReport(
-    request,
-    JSON.stringify(report),
-    decisionReader(repository, request),
-  );
+  const accepted = acceptReport(request, JSON.stringify(report), pinnedReader(repository, request));
   // The reviews area is open to anything that can write the repository, so only
   // the very bytes `run` or `record` wrote count.
   const receipt = receiptPath(runDir, request.reviewId);

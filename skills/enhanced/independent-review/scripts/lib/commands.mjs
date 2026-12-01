@@ -217,15 +217,20 @@ function requireMode({ reviewer }, mode, instead) {
   }
 }
 
-/** The text a superseding decision may be quoted from. */
-export function decisionReader(repository, { spec, targetSha }) {
-  return (path) => {
-    // The spec as the user has it, which the tracker may not commit.
-    if (path === spec?.path) {
-      const bytes = readFileSync(spec.copyPath);
-      return sha256(bytes) === spec.sha256 ? bytes.toString("utf8") : null;
-    }
-    return committedBytes(repository, targetSha, path)?.toString("utf8") ?? null;
+/** What the audit judged, read back for checking a report's citations. */
+export function pinnedReader(repository, { spec, targetSha }) {
+  const code = (path) => committedBytes(repository, targetSha, path);
+  return {
+    code,
+    // What a superseding decision may be quoted from.
+    document(path) {
+      // The spec as the user has it, which the tracker may not commit.
+      if (path === spec?.path) {
+        const bytes = readFileSync(spec.copyPath);
+        return sha256(bytes) === spec.sha256 ? bytes.toString("utf8") : null;
+      }
+      return code(path)?.toString("utf8") ?? null;
+    },
   };
 }
 
@@ -235,7 +240,7 @@ const NO_EVIDENCE = { servedModel: null, modelEvidence: "requested-unverified" }
 /** Checks a reply, then writes its record into the feature's reviews area. */
 function writeRecord(review, reply, { servedModel, modelEvidence } = NO_EVIDENCE) {
   const { repository, request, runDir, reportDir, reportJson, attempts } = review;
-  const report = acceptReport(request, reply, decisionReader(repository, request));
+  const report = acceptReport(request, reply, pinnedReader(repository, request));
   const reference = (document) => {
     if (!document) return null;
     const { copyPath, ...kept } = document;

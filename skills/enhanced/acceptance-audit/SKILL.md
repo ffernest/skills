@@ -28,6 +28,8 @@ You read and run; you change no implementation, make no commit, push nothing and
 | `UNVERIFIED` | You cannot tell: tests cannot run, something needed is unavailable, or the requirement is ambiguous | A limitation saying what stopped you |
 | `SUPERSEDED` | An approved later decision replaced the requirement | `supersededBy` |
 
+Every code location names a file committed at the target SHA, by its path from the repository root, with a line that file has, or `line: null` for the file as a whole. The helper CLI rejects any other. Behaviour that is missing has no line of its own, so cite where you looked for it.
+
 `UNVERIFIED` is neither a pass nor a defect. A test that could not run leaves the result there unless other evidence shows a defect.
 
 A requirement is **ambiguous** when two reasonable readings of it give this code different results, and the spec, glossary and ADRs settle neither. Mark it `UNVERIFIED`, and put the question that would settle it in `ambiguity`, written for the user to answer: an ambiguity sends the ticket back to them. Every other criterion has `ambiguity: null`, including one that only a missing tool or service kept you from checking.
@@ -45,4 +47,4 @@ Write one JSON object matching the schema at `reportSchemaPath` to `reportPath`,
 - Copy `schemaVersion`, `runId`, `reviewId`, `operation`, `axis` and `targetSha` from the request.
 - `selfReportedModel` is your model ID as you know it, or `null`.
 - Every criterion in the request gets exactly one result.
-- Code paths are relative to the repository root. Reports are committed, so cite locations in place of source excerpts and leave out every secret.
+- Reports are committed, so cite locations in place of source excerpts and leave out every secret.

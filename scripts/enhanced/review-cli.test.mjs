@@ -817,6 +817,86 @@ for (const [name, reply, detail] of [
   test(`a report that ${name} is rejected`, () => rejected(reply, "report-rules", detail));
 }
 
+const failedAt = (path, line) =>
+  second(
+    { result: "FAIL", tests: [notRun], codeLocations: [{ path, line }] },
+    { findings: [finding("AUD-001", "AC2")] },
+  );
+
+// src/greet.mjs has one line.
+for (const [name, reply, detail] of [
+  [
+    "fails a criterion at a file that does not exist",
+    failedAt("nope/missing.js", 999),
+    /AC2: nope\/missing\.js is not a file at the target SHA/,
+  ],
+  [
+    "passes a criterion at a file that does not exist",
+    second({ codeLocations: [{ path: "ghost.js", line: null }] }),
+    /AC2: ghost\.js is not a file at the target SHA/,
+  ],
+  [
+    "cites a line past the end of a file",
+    failedAt("src/greet.mjs", 2),
+    /AC2: src\/greet\.mjs has no line 2/,
+  ],
+  ["cites a folder", failedAt("src", null), /AC2: src is not a file at the target SHA/],
+  [
+    "cites a path outside the repository",
+    failedAt("../greet.mjs", null),
+    /AC2: \.\.\/greet\.mjs is not a plain repository-relative path/,
+  ],
+  [
+    "cites a path that is not in its plain form",
+    failedAt("./src/greet.mjs", 1),
+    /not a plain repository-relative path/,
+  ],
+  [
+    "cites a missing file beside a real one",
+    second({
+      codeLocations: [
+        { path: "src/greet.mjs", line: 1 },
+        { path: "ghost.js", line: 1 },
+      ],
+    }),
+    /AC2: ghost\.js is not a file/,
+  ],
+  [
+    "cites a missing file under an UNVERIFIED result",
+    second({
+      result: "UNVERIFIED",
+      codeLocations: [{ path: "ghost.js", line: 1 }],
+      limitations: ["node is not installed"],
+    }),
+    /AC2: ghost\.js is not a file/,
+  ],
+]) {
+  test(`a report that ${name} is rejected`, () => rejected(reply, "report-rules", detail));
+}
+
+test("code the audited commit lacks cannot be cited, though the working tree has it", () => {
+  const repo = fixtureRepo();
+  write(repo, "src/idea.mjs", "export {};\n");
+  const run = prepare(repo, "--isolate");
+  const adapters = mockAdapters(failedAt("src/idea.mjs", 1));
+  const result = cli(repo, "run", "--run-dir", run.runDir, "--adapters-dir", adapters);
+  blocked(result, "report-rules");
+  assert.match(result.json.details.join("\n"), /src\/idea\.mjs is not a file at the target SHA/);
+});
+
+// Missing behaviour has no line of its own, so the report cites where it looked.
+for (const [name, line] of [
+  ["a whole file", null],
+  ["its last line, which ends without a newline", 3],
+]) {
+  test(`missing behaviour may FAIL by citing ${name}`, () => {
+    const repo = fixtureRepo({ files: { "src/farewell.mjs": "// one\n\n// three" } });
+    const { status, json } = audit(repo, failedAt("src/farewell.mjs", line));
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
+    assert.equal(json.counts.FAIL, 1);
+  });
+}
+
 test("tests that cannot run give UNVERIFIED, counted as neither PASS nor FAIL", () => {
   const { status, json } = audit(
     fixtureRepo(),
