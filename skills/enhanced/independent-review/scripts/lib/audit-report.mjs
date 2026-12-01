@@ -148,9 +148,10 @@ const squash = (text) => text.replace(/\s+/g, " ").trim();
 
 const ADR_PATH = /(^|\/)adr\/(.*\/)?[^/]+\.md$/;
 
-// Whether a decision was approved is the reviewer's judgement, recorded in
-// `approval`. What can be checked is that the decision exists and says what is
-// quoted, where requirement-changing decisions are written: the spec or an ADR.
+// A decision committed to the spec or an ADR stands, and the helper cannot see
+// who wrote it, so approval is no field here. What can be checked is that the
+// decision exists and says what is quoted, where requirement-changing decisions
+// are written: the spec or an ADR.
 function* citationErrors(request, { document, quote }, readDocument) {
   if (!isPlainPath(document)) {
     yield `${document} is not a plain repository-relative path`;
@@ -237,11 +238,8 @@ export function renderMarkdown(record) {
     );
     if (found.ambiguity !== null) lines.push(`- Ambiguity: ${inline(found.ambiguity)}`);
     if (found.supersededBy) {
-      const { document, quote, approval } = found.supersededBy;
-      lines.push(
-        `- Superseded by: ${inline(document)}: "${inline(quote)}"`,
-        `- Approval: ${inline(approval)}`,
-      );
+      const { document, quote } = found.supersededBy;
+      lines.push(`- Superseded by: ${inline(document)}: "${inline(quote)}"`);
     }
   }
 

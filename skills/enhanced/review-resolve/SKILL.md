@@ -25,4 +25,4 @@ Both modes leave source files as they are, and you make no commit.
    - the findings and limitations, and any `excludedChanges` the audit did not see
    - in `reopen` mode, everything `reopen` printed, saying so plainly when the ticket is unchanged. In `audit` mode, put each ambiguity's question to the user
 
-   Report the four counts separately. An `UNVERIFIED` criterion has its verification blocked: it counts as neither met nor failed. A `SUPERSEDED` one rests on the reviewer's reading that the cited decision was approved, so show the user the citation to confirm.
+   Report the four counts separately. An `UNVERIFIED` criterion has its verification blocked: it counts as neither met nor failed. A `SUPERSEDED` one cites a decision committed to the spec or an ADR: show the user the citation.

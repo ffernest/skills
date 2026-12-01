@@ -84,16 +84,18 @@ function valueOf(args, flag) {
   return args[args.indexOf(flag) + 1];
 }
 
-test("claude is denied the write tools and subagents, and is given only tools that read", () => {
+test("claude may run commands, is denied the file-editing tools and subagents, and reads with its own tools", () => {
   const { args } = oneCall();
-  assert.equal(valueOf(args, "--disallowedTools"), "Bash Edit Write NotebookEdit Agent");
-  assert.equal(valueOf(args, "--tools"), "Read,Grep,Glob");
+  assert.equal(valueOf(args, "--disallowedTools"), "Edit Write NotebookEdit Agent");
+  // dontAsk denies a tool nothing allows, so the shell is allowed by name.
+  assert.equal(valueOf(args, "--allowedTools"), "Bash");
+  assert.equal(valueOf(args, "--tools"), "Read,Grep,Glob,Bash");
   assert.equal(valueOf(args, "--permission-mode"), "dontAsk");
   // No MCP server, and nothing the reviewed repository's settings allow or hook.
   assert.ok(args.includes("--strict-mcp-config"));
   assert.ok(!args.includes("--mcp-config"));
   assert.equal(valueOf(args, "--setting-sources"), "user");
-  const loosening = /^--(allowed-?tools|(allow-)?dangerously-skip-permissions)$/i;
+  const loosening = /^--(dangerously-skip-permissions|allow-dangerously-skip-permissions)$/i;
   assert.deepEqual(args.filter((arg) => loosening.test(arg)), []);
 });
 
@@ -126,6 +128,38 @@ test("claude gets the report schema, the audit instructions, the request and its
   // Beyond the snapshot, it may read the requirement copies and nothing else.
   assert.equal(valueOf(args, "--add-dir"), dirname(request.ticket.copyPath));
   assert.equal(basename(dirname(request.ticket.copyPath)), "requirements");
+});
+
+test("the prompt tells claude it has a shell in its snapshot, not that it cannot run commands", () => {
+  const { args } = oneCall();
+  const [preamble] = args[1].split("<audit_instructions>");
+  assert.match(preamble, /a shell/);
+  assert.doesNotMatch(preamble, /cannot run/);
+});
+
+test("a test run that writes only where git ignores is not a source change", () => {
+  const { repo, prepared, reply } = claudeRun();
+  const claude = fakeClaude({
+    stdout: envelope(MODEL, reply),
+    writes: { "coverage/lcov.info": "x", "node_modules/.cache/dep.json": "{}" },
+  });
+  const { status, json } = claude.run(repo, prepared);
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+});
+
+test("a shell that edits a tracked file in the snapshot gets its report rejected", () => {
+  const { repo, prepared, reply } = claudeRun();
+  const claude = fakeClaude({
+    stdout: envelope(MODEL, reply),
+    writes: { "src/greet.mjs": "export const greet = () => 'edited';\n" },
+  });
+  blocked(claude.run(repo, prepared), "source-changed");
+});
+
+test("a shell that adds a file git does not ignore gets its report rejected", () => {
+  const { repo, prepared, reply } = claudeRun();
+  const claude = fakeClaude({ stdout: envelope(MODEL, reply), writes: { "notes.txt": "x" } });
+  blocked(claude.run(repo, prepared), "source-changed");
 });
 
 // A full ID names one model. An alias lets the host choose, and in plan mode

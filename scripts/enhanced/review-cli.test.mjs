@@ -815,7 +815,6 @@ const decision = {
   document: "docs/adr/0001-greeting.md",
   // The ADR wraps this sentence across two lines.
   quote: "The user approved dropping the stranger greeting.",
-  approval: "ADR 0001 has status accepted and records the user's approval.",
 };
 
 const superseded = (supersededBy) =>
@@ -836,7 +835,6 @@ test("SUPERSEDED may cite the spec as the user has it, committed or not", () => 
     superseded({
       document: ".scratch/greeting/spec.md",
       quote: "# Spec: Greeting\n\nGreet people.",
-      approval: "The user wrote this into the spec.",
     }),
   );
   assert.equal(status, 0, JSON.stringify(json));
@@ -868,7 +866,7 @@ for (const [name, supersededBy, detail] of [
 }
 
 // A requirement changes only in the spec or an ADR. Any other file can say
-// anything, approved by nobody.
+// anything. Committing it to the spec or an ADR is what makes a decision stand.
 const DROPPED = "Strangers are not greeted any more.";
 
 for (const document of [
@@ -881,7 +879,7 @@ for (const document of [
 ]) {
   test(`SUPERSEDED citing ${document}, which is no spec or ADR, is rejected`, () => {
     const repo = resolvedRepo({ files: { [document]: `# Notes\n\n${DROPPED}\n` } });
-    const cited = { document, quote: DROPPED, approval: "trust me" };
+    const cited = { document, quote: DROPPED };
     const { status, json } = audit(repo, superseded(cited));
     blocked({ status, json }, "report-rules");
     assert.match(json.details.join("\n"), /neither the audited spec nor an ADR/);
@@ -891,11 +889,19 @@ for (const document of [
 for (const document of [".agents/adr/1000-greeting.md", "services/web/adr/ui/0002.md"]) {
   test(`SUPERSEDED may cite the committed ADR ${document}`, () => {
     const repo = resolvedRepo({ files: { [document]: `# Greeting\n\n${DROPPED}\n` } });
-    const cited = { document, quote: DROPPED, approval: "The ADR is accepted." };
+    const cited = { document, quote: DROPPED };
     const { status, json } = audit(repo, superseded(cited));
     assert.equal(status, 0, JSON.stringify(json, null, 2));
   });
 }
+
+test("a citation carries no approval field: committed in the spec or an ADR is enough", () => {
+  rejected(
+    superseded({ ...decision, approval: "ADR 0001 is accepted." }),
+    "report-schema",
+    /approval/,
+  );
+});
 
 test("a decision cited by any other result is rejected", () => {
   rejected(second({ supersededBy: decision }), "report-rules", /only SUPERSEDED/);

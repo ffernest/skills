@@ -1,5 +1,6 @@
 // Seam: the helper CLI, run as a process. Reports are committed and refusals are
-// logged, so no credential may reach either, or be left in the run folder.
+// logged, so no credential of a well-known format may reach either, or be left in
+// the run folder.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,37 +62,11 @@ for (const [kind, secret] of SHAPED) {
   });
 }
 
-test("a report carrying the value of a secret environment variable is rejected", () => {
+// A secret-named variable can hold harmless text, so only formats are scanned.
+test("the value of a secret-named environment variable is not scanned for", () => {
   const repo = fixtureRepo({ config: internal() });
   const prepared = prepare(repo);
-  const env = { SERVICE_PASSWORD: "correct-horse-battery-staple" };
-  writeFileSync(prepared.reportPath, replyFor(prepared, leaking(env.SERVICE_PASSWORD)));
-
-  const result = cliWith(env, repo, "record", "--run-dir", prepared.runDir);
-  blocked(result, "report-secret");
-  assert.deepEqual(result.json.details, ["it holds the value of $SERVICE_PASSWORD"]);
-  assertNowhere(env.SERVICE_PASSWORD, { repo, prepared, result });
-});
-
-test("a secret that begins like a path is still a secret", () => {
-  const repo = fixtureRepo({ config: internal() });
-  const prepared = prepare(repo);
-  const env = { AWS_SECRET_ACCESS_KEY: `/${"Zq7+".repeat(9)}Zq7` };
-  writeFileSync(prepared.reportPath, replyFor(prepared, leaking(env.AWS_SECRET_ACCESS_KEY)));
-
-  const result = cliWith(env, repo, "record", "--run-dir", prepared.runDir);
-  blocked(result, "report-secret");
-  assertNowhere(env.AWS_SECRET_ACCESS_KEY, { repo, prepared, result });
-});
-
-test("a path or a plain setting in the environment is not taken for a secret", () => {
-  const repo = fixtureRepo({ config: internal() });
-  const prepared = prepare(repo);
-  const env = {
-    IDENTITY_TOKEN_FILE: "/var/run/secrets/identity-token",
-    MAX_THINKING_TOKENS: "1000000000000",
-    KEYBOARD_LAYOUT: "dvorak-programmer",
-  };
+  const env = { SERVICE_PASSWORD: "correct-horse-battery-staple", API_KEY: "debug-mode-enabled" };
   const text = Object.values(env).join(" ");
   writeFileSync(prepared.reportPath, replyFor(prepared, leaking(text)));
 

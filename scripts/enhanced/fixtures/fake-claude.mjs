@@ -8,8 +8,8 @@ import { delimiter, join } from "node:path";
 import { cliAtWith, cliWith, tempDir } from "./review-harness.mjs";
 
 const SCRIPT = `
-const { appendFileSync, readFileSync } = require("node:fs");
-const { join } = require("node:path");
+const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
 const args = process.argv.slice(2);
 appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd() }) + "\\n");
 try {
@@ -19,7 +19,12 @@ try {
   process.stderr.write("Error: --json-schema is not valid: " + error.message + "\\n");
   process.exit(1);
 }
-const { stdout, stderr, exit, hang } = JSON.parse(readFileSync(join(__dirname, "plan.json"), "utf8"));
+const { stdout, stderr, exit, hang, writes } = JSON.parse(readFileSync(join(__dirname, "plan.json"), "utf8"));
+// What the reviewer's shell leaves in its working directory.
+for (const [path, text] of Object.entries(writes)) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
 process.stderr.write(stderr);
 process.stdout.write(stdout);
 process.exitCode = exit;
@@ -42,14 +47,15 @@ export const envelope = (model, structuredOutput, overrides = {}) => ({
 });
 
 /**
- * A `claude` that prints `stdout`, an envelope or raw text. `calls()` lists each
+ * A `claude` that prints `stdout`, an envelope or raw text, after writing `writes`
+ * ({path: text}) in its working directory, as a shell command would. `calls()` lists each
  * call as {args, cwd}. `run` runs the CLI, or the one at `cliPath`, with its
  * shipped adapters and this `claude` first on PATH.
  */
-export function fakeClaude({ stdout = "", stderr = "", exit = 0, hang = false, cliPath } = {}) {
+export function fakeClaude({ stdout = "", stderr = "", exit = 0, hang = false, writes = {}, cliPath } = {}) {
   const dir = tempDir();
   const text = typeof stdout === "string" ? stdout : JSON.stringify(stdout);
-  writeFileSync(join(dir, "plan.json"), JSON.stringify({ stdout: text, stderr, exit, hang }));
+  writeFileSync(join(dir, "plan.json"), JSON.stringify({ stdout: text, stderr, exit, hang, writes }));
   writeFileSync(join(dir, "claude"), `#!${process.execPath}\n${SCRIPT}`);
   chmodSync(join(dir, "claude"), 0o755);
   const calls = () => {

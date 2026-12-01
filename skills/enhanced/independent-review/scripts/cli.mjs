@@ -40,8 +40,8 @@
 //
 // Each review has three attempts (lib/attempts.mjs). No report is accepted once
 // its snapshot, the repository or the requirements have changed since prepare
-// (lib/integrity.mjs), or if it carries what looks like a secret
-// (lib/secrets.mjs).
+// (lib/integrity.mjs), or if it carries a credential of a well-known
+// format (lib/secrets.mjs).
 //
 // Every command prints one JSON object on stdout. Exit codes:
 //   0  done                       {"ok": true, ...}

@@ -280,7 +280,7 @@ test("the report shows the question an ambiguous requirement raises", () => {
   assert.ok(readFileSync(run.reportMarkdown, "utf8").includes(`- Ambiguity: ${QUESTION}`));
 });
 
-test("a requirement replaced by a cited, approved decision does not reopen (T11)", () => {
+test("a requirement replaced by a cited, committed decision does not reopen (T11)", () => {
   const superseded = {
     ...PASS,
     result: "SUPERSEDED",
@@ -289,7 +289,6 @@ test("a requirement replaced by a cited, approved decision does not reopen (T11)
     supersededBy: {
       document: "docs/adr/0001-greeting.md",
       quote: "The user approved dropping the stranger greeting.",
-      approval: "ADR 0001 has status accepted and records the user's approval.",
     },
   };
   const { json, bytes } = reopened(RESOLVED, [PASS, superseded, PASS]);

@@ -72,11 +72,10 @@
           "supersededBy": {
             "type": ["object", "null"],
             "additionalProperties": false,
-            "required": ["document", "quote", "approval"],
+            "required": ["document", "quote"],
             "properties": {
               "document": { "type": "string", "minLength": 1 },
-              "quote": { "type": "string", "minLength": 20 },
-              "approval": { "type": "string", "minLength": 1 }
+              "quote": { "type": "string", "minLength": 20 }
             }
           },
           "ambiguity": { "type": ["string", "null"], "minLength": 1 }
