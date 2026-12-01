@@ -12,3 +12,5 @@
 - [ ] Publishing adds one build-output commit to `dist` and its `enhanced-vX.Y.Z` tag in one atomic push, and never moves a tag or force-pushes `dist`
 - [ ] Each `dist` commit records the SHA of the tested source commit it was built from
 - [ ] The release tag points at the `dist` commit built from the tested commit, and its notes record the upstream baseline and host capabilities (T30)
+- [ ] After publishing, Claude Code and Codex install from the real `dist` branch and from the release tag
+- [ ] After publishing, Cursor installs from the published ref in a disposable workspace (design T23, fresh install)

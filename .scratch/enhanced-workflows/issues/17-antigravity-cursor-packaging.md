@@ -8,7 +8,7 @@
 
 - [ ] `agy plugin validate --strict` passes on the generated bundle
 - [ ] Registering a custom Antigravity marketplace is verified, or the matrix documents it as unsupported
-- [ ] Cursor installs from a local checkout and from the published ref in a disposable workspace (design T23)
+- [ ] Cursor installs from a local checkout in a disposable workspace (design T23, local install; ticket 18 covers the published ref)
 - [ ] Antigravity workspace and global installs are verified in the CLI (T24, T25)
 - [ ] Upgrade and rollback leave each skill registered once (T26)
 - [ ] The compatibility matrix lists host versions, adapters, model evidence and limitations
