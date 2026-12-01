@@ -15,6 +15,15 @@
 //       internal mode: records the report a subagent wrote to the request's
 //       reportPath. Each call is one attempt, and a refused report is moved
 //       aside.
+//   ticket-status --ticket <path>
+//       Reads the ticket's status line, plain or bold, and its criteria with
+//       their checkboxes. Changes nothing.
+//   reopen --run-dir <dir>
+//       Applies the run's recorded audit to its ticket. A FAIL unticks that
+//       criterion and takes a resolved ticket to ready-for-agent. An ambiguity
+//       takes a resolved or ready-for-agent ticket to needs-info. Only the
+//       status value and those checkbox marks change. It never ticks a box or
+//       sets resolved.
 //
 // A run has three attempts at its one review (lib/attempts.mjs). No report is
 // accepted once the snapshot, the repository or the requirements have changed
@@ -31,11 +40,14 @@
 import { parseArgs } from "node:util";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
+import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 
 const COMMANDS = {
   prepare: { handler: prepare, required: ["ticket"], switches: ["isolate"] },
   run: { handler: run, required: ["run-dir"], optional: ["adapters-dir"] },
   record: { handler: record, required: ["run-dir"] },
+  reopen: { handler: reopen, required: ["run-dir"] },
+  "ticket-status": { handler: ticketStatus, required: ["ticket"] },
 };
 
 function parse([name, ...rest]) {

@@ -30,7 +30,7 @@ function fingerprint(path) {
 }
 
 /** Everything watched, as {"<tree>: <path or HEAD>": <fingerprint>}. */
-function watchedState(runDir, { repository, requestPath }, request) {
+function watchedState(runDir, { repository, requestPath, reportDir }, request) {
   const state = {};
   const watch = (tree, root, paths) => {
     for (const path of paths) state[`${tree}: ${path}`] = fingerprint(join(root, path));
@@ -43,10 +43,12 @@ function watchedState(runDir, { repository, requestPath }, request) {
     ...untrackedPaths(snapshotPath, targetSha, join(runDir, "check.index")),
   ]);
 
-  // The requirements are watched by name, since the tracker may be ignored.
+  // Watched by name: the requirements, since the tracker may be ignored, and
+  // this run's report folder. Reports do not count as changes, but only the CLI
+  // may create this one, after its last check.
   state["repository: HEAD"] = headOf(repository);
-  const requirements = [ticket.path, spec?.path].filter(Boolean);
-  watch("repository", repository, [...uncommittedPaths(repository), ...requirements]);
+  const named = [ticket.path, spec?.path, relative(repository, reportDir)].filter(Boolean);
+  watch("repository", repository, [...uncommittedPaths(repository), ...named]);
 
   const handedOver = [requestPath, ticket.copyPath, spec?.copyPath].filter(Boolean);
   watch(

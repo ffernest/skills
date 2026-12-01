@@ -292,6 +292,21 @@ for (const [name, end] of [
   });
 }
 
+test("a reviewer that plants a record of its own run is rejected", () => {
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const planted = `.scratch/greeting/reviews/01-greet/${run.runId}`;
+  const adapter = scriptedAdapter({
+    write: { [join(repo, planted, "AUDIT-001.json")]: "{}" },
+    exit: 1,
+  });
+
+  const result = runWith(repo, run, adapter);
+  blocked(result, "source-changed");
+  assert.deepEqual(result.json.details, [`repository: ${planted}`]);
+  assert.equal(adapter.calls(), 1);
+});
+
 test("the CLI never writes through a link the reviewer left at the report path", () => {
   const repo = fixtureRepo();
   const run = prepare(repo);
@@ -407,6 +422,10 @@ test("a configured external reviewer that fails is never replaced by another (T2
   write(repo, "docs/agents/review-config.json", JSON.stringify(internal()));
   blocked(selfReview(), "wrong-reviewer-mode");
   assert.deepEqual(recorded(repo), []);
+  // With nothing recorded, the failed run cannot touch the ticket either.
+  const ticket = read(repo, TICKET);
+  blocked(cli(repo, "reopen", "--run-dir", run.runDir), "report-missing");
+  assert.equal(read(repo, TICKET), ticket);
 });
 
 test("the shipped skill has no adapter yet, so an external run is BLOCKED (T27)", () => {

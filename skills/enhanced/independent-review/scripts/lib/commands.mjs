@@ -14,7 +14,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { invokeAdapter, loadAdapter } from "./adapter.mjs";
 import { attemptLog } from "./attempts.mjs";
-import { acceptReport, countResults, renderMarkdown } from "./audit-report.mjs";
+import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
 import {
   cloneSnapshot,
@@ -127,7 +127,8 @@ export function prepare({ ticket, isolate = false }) {
   };
 }
 
-function loadRun(runDir) {
+/** A prepared run: its state, its checked request and where its record goes. */
+export function openRun(runDir) {
   const statePath = join(resolve(runDir), "run.json");
   if (!existsSync(statePath)) throw new UsageError(`${runDir} is not a run: it has no run.json`);
   const state = readJson(statePath);
@@ -137,12 +138,18 @@ function loadRun(runDir) {
     throw new Blocked("request-invalid", "The run's request is damaged. Prepare again.", errors);
   }
   const reportJson = join(state.reportDir, `${request.reviewId}.json`);
-  if (existsSync(reportJson)) {
-    throw new Blocked("report-exists", `This review is already recorded at ${reportJson}.`);
+  return { ...state, request, reportJson };
+}
+
+/** A run still waiting for its review. */
+function loadRun(runDir) {
+  const opened = openRun(runDir);
+  if (existsSync(opened.reportJson)) {
+    throw new Blocked("report-exists", `This review is already recorded at ${opened.reportJson}.`);
   }
   const dir = resolve(runDir);
-  const untouched = () => assertUntouched(dir, state, request);
-  return { ...state, request, reportJson, untouched, attempts: attemptLog(dir) };
+  const untouched = () => assertUntouched(dir, opened, opened.request);
+  return { ...opened, untouched, attempts: attemptLog(dir) };
 }
 
 function requireMode({ reviewer }, mode, instead) {
@@ -152,7 +159,7 @@ function requireMode({ reviewer }, mode, instead) {
 }
 
 /** The text a superseding decision may be quoted from. */
-function decisionReader(repository, { spec, targetSha }) {
+export function decisionReader(repository, { spec, targetSha }) {
   return (path) => {
     // The spec as the user has it, which the tracker may not commit.
     if (path === spec?.path) {
@@ -192,6 +199,7 @@ function writeRecord({ repository, request, reportDir, reportJson, attempts }, r
     ...attempts.current(),
     requestedAt: request.requestedAt,
     recordedAt: new Date().toISOString(),
+    verificationBlocked: unverifiedIds(report.criteria),
     report,
   };
 

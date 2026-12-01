@@ -14,6 +14,13 @@ export function countResults(criteria) {
   );
 }
 
+/**
+ * The criteria nobody could judge. While there are any, the audit cannot certify
+ * the ticket, and none of them counts as a defect.
+ */
+export const unverifiedIds = (criteria) =>
+  criteria.filter((c) => c.result === "UNVERIFIED").map((c) => c.id);
+
 function reject(reason, details) {
   if (details.length > 0) throw new Blocked(reason, "The reviewer's report was rejected.", details);
 }
@@ -81,7 +88,10 @@ function findingErrors(requested, report) {
 
 /** What each result has to show for itself. */
 function* resultErrors(request, report, criterion, readDocument) {
-  const { id, result, codeLocations, tests, limitations, supersededBy } = criterion;
+  const { id, result, codeLocations, tests, limitations, supersededBy, ambiguity } = criterion;
+  if (ambiguity !== null && result !== "UNVERIFIED") {
+    yield "only UNVERIFIED may carry an ambiguity, since an unclear requirement cannot be judged";
+  }
   if (result === "PASS") {
     if (codeLocations.length === 0 || tests.some((t) => t.outcome !== "passed")) {
       yield "PASS needs a code location, and every listed test to have passed. " +
@@ -165,6 +175,13 @@ export function renderMarkdown(record) {
     "",
     `Results: ${RESULTS.map((result) => `${counts[result]} ${result}`).join(", ")}`,
   ];
+  if (record.verificationBlocked.length > 0) {
+    lines.push(
+      "",
+      `Verification: blocked for ${record.verificationBlocked.join(", ")}. An unverified ` +
+        "criterion is neither met nor failed, so this audit cannot certify the ticket.",
+    );
+  }
 
   for (const { id, text } of record.criteria) {
     const found = report.criteria.find((c) => c.id === id);
@@ -184,6 +201,7 @@ export function renderMarkdown(record) {
       ...list("Limitations", found.limitations),
       `- Findings: ${findings.join(", ") || "none"}`,
     );
+    if (found.ambiguity !== null) lines.push(`- Ambiguity: ${inline(found.ambiguity)}`);
     if (found.supersededBy) {
       const { document, quote, approval } = found.supersededBy;
       lines.push(

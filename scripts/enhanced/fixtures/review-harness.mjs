@@ -142,6 +142,7 @@ export function report(overrides = {}) {
         evidence: "greet builds the greeting from its argument.",
         limitations: [],
         supersededBy: null,
+        ambiguity: null,
       },
     ],
     findings: [],

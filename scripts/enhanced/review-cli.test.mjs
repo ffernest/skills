@@ -133,6 +133,7 @@ function criterion(id, overrides = {}) {
     evidence: "greet builds the greeting from its argument.",
     limitations: [],
     supersededBy: null,
+    ambiguity: null,
     ...overrides,
   };
 }

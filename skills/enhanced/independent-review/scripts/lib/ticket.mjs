@@ -1,5 +1,6 @@
-// Reads tickets in the local-markdown format that upstream `to-tickets` writes.
-import { existsSync, realpathSync, statSync } from "node:fs";
+// Reads and edits tickets in the local-markdown format that upstream
+// `to-tickets` writes. An edit changes only the status value and checkbox marks.
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { Blocked } from "./outcome.mjs";
 
@@ -25,6 +26,16 @@ export function locateTicket(repo, ticket, cwd) {
   };
 }
 
+/** The ticket's text, only if writing it back gives the same bytes. */
+export function readTicket(file) {
+  const bytes = readFileSync(file);
+  const source = bytes.toString("utf8");
+  if (!Buffer.from(source).equals(bytes)) {
+    throw new Blocked("ticket-encoding", `${file} is not valid UTF-8, so it cannot be rewritten.`);
+  }
+  return source;
+}
+
 /** The lines outside fenced code blocks. A fenced line is replaced by null. */
 function unfenced(source) {
   let fence = null;
@@ -43,40 +54,105 @@ function unfenced(source) {
 }
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*$/;
-const TASK_ITEM = /^\s*(?:[-*+]|\d+[.)]) \[[ xX]\]\s+(.+)$/;
+const TASK_ITEM = /^(?<mark>\s*(?:[-*+]|\d+[.)]) \[)(?<box>[ xX])\]\s+(?<text>.+)$/;
 const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s/;
+
+const titled = (title) => (line) => line?.match(HEADING)?.[2].toLowerCase() === title;
+
+/** The lines of a ticket proper: everything above "## Comments". */
+function ticketLines(source) {
+  const lines = unfenced(source);
+  const comments = lines.findIndex(titled("comments"));
+  return comments === -1 ? lines : lines.slice(0, comments);
+}
 
 /**
  * The acceptance criteria, in file order, with IDs AC1, AC2, ...: the task list
  * items of the "Acceptance criteria" section when there is one, and otherwise
- * every task list item above "## Comments".
+ * every task list item above "## Comments". `line` indexes the source's lines.
  */
-export function acceptanceCriteria(source) {
-  let lines = unfenced(source);
+export function criteriaItems(source) {
+  let lines = ticketLines(source);
+  let offset = 0;
   const level = (line) => line?.match(HEADING)?.[1].length;
-  const titled = (title) => (line) => line?.match(HEADING)?.[2].toLowerCase() === title;
-  const comments = lines.findIndex(titled("comments"));
-  if (comments !== -1) lines = lines.slice(0, comments);
   const start = lines.findIndex(titled("acceptance criteria"));
   if (start !== -1) {
     // Subheadings belong to the section. Only a peer or a parent ends it.
     const rest = lines.slice(start + 1);
     const end = rest.findIndex((line) => level(line) <= level(lines[start]));
     lines = end === -1 ? rest : rest.slice(0, end);
+    offset = start + 1;
   }
 
-  const texts = [];
+  const items = [];
   let open = false;
-  for (const line of lines) {
-    const item = line?.match(TASK_ITEM)?.[1];
+  lines.forEach((line, index) => {
+    const item = line?.match(TASK_ITEM)?.groups;
     if (item) {
-      texts.push(item.trim());
+      items.push({
+        id: `AC${items.length + 1}`,
+        text: item.text.trim(),
+        ticked: item.box !== " ",
+        line: offset + index,
+        boxColumn: item.mark.length,
+      });
       open = true;
     } else if (open && line && /^\s+\S/.test(line) && !LIST_ITEM.test(line)) {
-      texts[texts.length - 1] += ` ${line.trim()}`;
+      items.at(-1).text += ` ${line.trim()}`;
     } else {
       open = false;
     }
+  });
+  return items;
+}
+
+/** What a reviewer is asked to judge. */
+export const acceptanceCriteria = (source) =>
+  criteriaItems(source).map(({ id, text }) => ({ id, text }));
+
+// Plain or bold. Everything around `value` is kept as written.
+const STATUS_LINE = /^(?<label>(?:\*\*Status:\*\*|Status:)[ \t]*)(?<value>.*?)(?<tail>[ \t]*)$/;
+
+// The local tracker's words: the triage roles, and wayfinder's two.
+const STATUSES = [
+  "needs-triage",
+  "needs-info",
+  "ready-for-agent",
+  "ready-for-human",
+  "wontfix",
+  "claimed",
+  "resolved",
+];
+
+/** The ticket's native status line: where it is and what it says. */
+export function statusLine(source) {
+  const refuse = (message) => new Blocked("status-line", message);
+  const found = ticketLines(source).flatMap((text, line) => {
+    const parts = text?.match(STATUS_LINE)?.groups;
+    return parts ? [{ line, ...parts }] : [];
+  });
+  if (found.length !== 1) {
+    throw refuse(
+      `A ticket has one "Status:" or "**Status:**" line above "## Comments". ` +
+        `This one has ${found.length}.`,
+    );
   }
-  return texts.map((text, index) => ({ id: `AC${index + 1}`, text }));
+  const [{ line, label, value, tail }] = found;
+  if (!STATUSES.includes(value)) {
+    throw refuse(`"${value}" is not a status of this tracker. Use one of: ${STATUSES.join(", ")}.`);
+  }
+  return { line, label, tail, status: value, form: label.startsWith("**") ? "bold" : "plain" };
+}
+
+/** `source` with a new status value and the named criteria unticked. */
+export function rewriteTicket(source, { status, untick }) {
+  // Lines sit at even indexes and keep their own line endings between them.
+  const parts = source.split(/(\r?\n)/);
+  const current = statusLine(source);
+  parts[current.line * 2] = `${current.label}${status}${current.tail}`;
+  for (const item of criteriaItems(source).filter(({ id }) => untick.includes(id))) {
+    const line = parts[item.line * 2];
+    parts[item.line * 2] = `${line.slice(0, item.boxColumn)} ${line.slice(item.boxColumn + 1)}`;
+  }
+  return parts.join("");
 }
