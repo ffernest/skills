@@ -20,7 +20,7 @@ const PLUGIN = "enhanced-engineering-skills";
 const ID = `${PLUGIN}@enhanced-skills`;
 const ORCHESTRATOR = "review-resolve";
 // A sentence found only in its body, never in its description.
-const ORCHESTRATOR_BODY = "An audit **writes reports only**.";
+const ORCHESTRATOR_BODY = "Both modes leave source files as they are";
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;
 
