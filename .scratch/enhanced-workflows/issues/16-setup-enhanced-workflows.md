@@ -1,4 +1,4 @@
-# 14: `setup-enhanced-workflows`
+# 16: `setup-enhanced-workflows`
 
 **What to build:** A user-invoked setup skill configures the reviewer and policies for a repo after upstream setup: it asks for the reviewer mode, adapter and full model ID, writes the config, and verifies the chosen reviewer is actually available and authenticated before declaring setup done.
 

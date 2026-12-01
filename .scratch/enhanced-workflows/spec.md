@@ -99,40 +99,50 @@ Four user-invoked skills expose this: `implement-reviewed`, `implement-spec-revi
 56. As a developer, I want `implement-spec-reviewed` to audit the integrated HEAD against every ticket and the spec, and only then mark the draft PR ready or resolve the tickets, so that integration problems block finalisation.
 57. As a developer, I want `implement-spec-reviewed` to keep resolved, verified tickets and reassess only stale evidence when resumed, so that a resume never redoes finished work.
 58. As a developer, I want worktrees cleaned up only when they are owned by the run and safely integrated, so that blocked work survives.
-59. As a developer, I want `review-resolve <ticket>` with modes audit, reopen and repair, defaulting to reopen, so that I can choose how far a retrospective check goes.
-60. As a developer, I want audit mode to write reports only, with no ticket or code change, so that I can inspect safely.
-61. As a developer, I want reopen mode to change only native status and checkboxes, and only for demonstrated defects, so that a check never damages a ticket.
-62. As a developer, I want repair mode to reopen, fix with TDD, review the new diff and re-audit within the bounded gate, so that one command takes a broken ticket back to verified.
-63. As a developer, I want a ticket with no defects to keep its resolved status, and an open ticket never closed without completion evidence and an authorised mode, so that review-resolve cannot quietly complete work.
-64. As a developer, I want `review-resolve-spec <spec>` to audit all tickets concurrently on one pinned revision before any mutation, so that the whole spec is judged against the same code.
-65. As a developer, I want `review-resolve-spec` to reassess transitive dependants of a reopened ticket and reopen only those that demonstrably fail, so that unaffected work is preserved.
-66. As a developer, I want a spec requirement covered by no ticket to produce a proposed remediation ticket for my approval, not an arbitrary reopen, so that I control new work.
-67. As a developer, I want a later ticket that broke an earlier one handled by reopening the earlier one, repairing whatever code is needed, and verifying both, so that cross-ticket regressions are fixed where the requirement lives.
-68. As a developer, I want an approved superseding requirement respected, so that the audit does not undo an intentional change.
+59. As a developer, I want `implement-spec-reviewed` to unblock a ticket's dependants only after that ticket passes its own gate (change review of its merged diff plus acceptance audit, with bounded remediation), so that no ticket is ever built on unreviewed work.
+60. As a developer, I want per-ticket gates to run while independent tickets keep implementing, so that per-ticket review costs little wall-clock time.
+61. As a developer, I want a ticket whose gate ends BLOCKED to pause only its own dependants while unrelated tickets continue, so that one problem does not stop the whole run.
+62. As a developer, I want integration audits of all resolved tickets and the spec-wide requirements on one snapshot, at a frequency I configure (after tickets with many dependants, every N merges, or only at the end) and always as the final spec gate, so that cross-ticket regressions are caught early at a cost I choose.
+63. As a developer, I want a pre-flight phase that finds open decisions, confirms test seams for every ticket, and authorises reviewers and a reviewer budget in one session before any implementer starts, so that the rest of the run can proceed unattended.
+64. As a developer, I want a pre-flight-only mode that writes a run plan and stops, so that I can pre-flight now and start the unattended run later.
+65. As a developer, I want the run to refuse a run plan whose spec or ticket content changed since pre-flight, and to pre-flight again, so that an unattended run never acts on outdated answers.
+66. As a developer, I want decisions I settle during pre-flight that change requirements written into the spec or an ADR with my approval, so that later audits judge against them.
+67. As a developer, I want a decision that only surfaces mid-run to block the affected ticket and its dependants instead of being guessed, so that unattended work never makes my decisions for me.
+68. As a developer, I want a partial-run summary listing gated, blocked and pending tickets with the next action for each, so that I can resolve blockers and resume.
+69. As a developer, I want `review-resolve <ticket>` with modes audit, reopen and repair, defaulting to reopen, so that I can choose how far a retrospective check goes.
+70. As a developer, I want audit mode to write reports only, with no ticket or code change, so that I can inspect safely.
+71. As a developer, I want reopen mode to change only native status and checkboxes, and only for demonstrated defects, so that a check never damages a ticket.
+72. As a developer, I want repair mode to reopen, fix with TDD, review the new diff and re-audit within the bounded gate, so that one command takes a broken ticket back to verified.
+73. As a developer, I want a ticket with no defects to keep its resolved status, and an open ticket never closed without completion evidence and an authorised mode, so that review-resolve cannot quietly complete work.
+74. As a developer, I want `review-resolve-spec <spec>` to audit all tickets concurrently on one pinned revision before any mutation, so that the whole spec is judged against the same code.
+75. As a developer, I want `review-resolve-spec` to reassess transitive dependants of a reopened ticket and reopen only those that demonstrably fail, so that unaffected work is preserved.
+76. As a developer, I want a spec requirement covered by no ticket to produce a proposed remediation ticket for my approval, not an arbitrary reopen, so that I control new work.
+77. As a developer, I want a later ticket that broke an earlier one handled by reopening the earlier one, repairing whatever code is needed, and verifying both, so that cross-ticket regressions are fixed where the requirement lives.
+78. As a developer, I want an approved superseding requirement respected, so that the audit does not undo an intentional change.
 
 ### Reports and persistence
 
-69. As a developer, I want every review, audit, response and verification stored as canonical JSON with a Markdown rendering, so that both tools and humans can read them.
-70. As a developer, I want reports stored per ticket and per run beside the tickets and committed, so that review history travels with the work.
-71. As a developer, I want every request and report validated against a versioned schema, with wrong SHA, wrong axis, missing fields or malformed content rejected, so that a bad report cannot drive a decision.
-72. As a developer, I want report writes atomic and guarded by a lock, so that concurrent reviewers cannot corrupt them.
-73. As a developer, I want a run summary with outcome, rounds, unresolved finding IDs, approved exceptions, quality gates, final HEAD, ticket and PR state and next action, so that I can resume or hand off from one place.
+79. As a developer, I want every review, audit, response and verification stored as canonical JSON with a Markdown rendering, so that both tools and humans can read them.
+80. As a developer, I want reports stored per ticket and per run beside the tickets and committed, so that review history travels with the work.
+81. As a developer, I want every request and report validated against a versioned schema, with wrong SHA, wrong axis, missing fields or malformed content rejected, so that a bad report cannot drive a decision.
+82. As a developer, I want report writes atomic and guarded by a lock, so that concurrent reviewers cannot corrupt them.
+83. As a developer, I want a run summary with outcome, rounds, unresolved finding IDs, approved exceptions, quality gates, final HEAD, ticket and PR state and next action, so that I can resume or hand off from one place.
 
 ### Distribution and installation
 
-74. As a developer, I want the bundle installable in Claude Code and Codex from a pinned ref under a downstream identity, so that I can replace the upstream install cleanly.
-75. As a developer, I want the bundle installable in Antigravity through its native plugin format, and in Cursor through its plugin format or skills.sh, so that every harness I use is covered.
-76. As a developer, I want the bundle built from a tested commit as real copied files, so that installers that drop symlinks still get every skill.
-77. As a developer, I want the original upstream skills inside the bundle unchanged, so that my existing flows keep working.
-78. As a developer, I want each user-invoked skill hidden from the model in every harness, so that orchestrators only run when I type them.
-79. As a developer, I want a release compatibility matrix recording host versions, supported adapters, model evidence and limitations, so that I know what was actually tested.
-80. As a developer, I want a separate setup step for reviewer and policy configuration, run after the upstream setup, so that upstream setup stays untouched.
+84. As a developer, I want the bundle installable in Claude Code and Codex from a pinned ref under a downstream identity, so that I can replace the upstream install cleanly.
+85. As a developer, I want the bundle installable in Antigravity through its native plugin format, and in Cursor through its plugin format or skills.sh, so that every harness I use is covered.
+86. As a developer, I want the bundle built from a tested commit as real copied files, so that installers that drop symlinks still get every skill.
+87. As a developer, I want the original upstream skills inside the bundle unchanged, so that my existing flows keep working.
+88. As a developer, I want each user-invoked skill hidden from the model in every harness, so that orchestrators only run when I type them.
+89. As a developer, I want a release compatibility matrix recording host versions, supported adapters, model evidence and limitations, so that I know what was actually tested.
+90. As a developer, I want a separate setup step for reviewer and policy configuration, run after the upstream setup, so that upstream setup stays untouched.
 
 ### Upstream maintenance
 
-81. As a maintainer, I want every downstream file to be new rather than an edit of an upstream file, so that merging `upstream-sync` into `develop` does not conflict.
-82. As a maintainer, I want an upstream merge rehearsal in the release checks, so that I find contract changes before they reach `main`.
-83. As a maintainer, I want the build to fail if an upstream skill the bundle depends on changed its contract, so that drift is caught in CI rather than in use.
+91. As a maintainer, I want every downstream file to be new rather than an edit of an upstream file, so that merging `upstream-sync` into `develop` does not conflict.
+92. As a maintainer, I want an upstream merge rehearsal in the release checks, so that I find contract changes before they reach `main`.
+93. As a maintainer, I want the build to fail if an upstream skill the bundle depends on changed its contract, so that drift is caught in CI rather than in use.
 
 ## Implementation Decisions
 
@@ -169,13 +179,22 @@ Four user-invoked skills expose this: `implement-reviewed`, `implement-spec-revi
 - Reports live under the local tracker's feature directory, in a `reviews` area keyed by ticket ID (or `spec`) and run ID. They are committed (ADR 1000, decision 7).
 - The request, report and audit report schemas carry: schema version, run and review ID, operation (change review, acceptance audit, verification), axis, snapshot path, target SHA, base SHA only for diff review, spec and ticket references with content hashes, applicable standards, previous report and remediation references, requested and actual reviewer identity, criterion results, findings with evidence and disposition, test commands and results, limitations, errors and timestamps.
 - Finding lifecycle: OPEN, ACCEPTED, FIXED_PENDING_VERIFICATION, VERIFIED; DISPUTED to WAIVED only with user approval; DEFERRED to TRACKED only with user approval and a follow-up reference; RETRACTED by the reviewer with evidence.
-- A repository-level config file declares the reviewer mode, model, adapter, timeout and policy (round budget default three, self-review disallowed, silent fallback disallowed, waivers require user approval, quality gates required). Its location and format are fixed by the setup skill for these workflows, which is separate from upstream setup.
+- A repository-level config file declares the reviewer mode, model, adapter, timeout and policy (round budget default three, self-review disallowed, silent fallback disallowed, waivers require user approval, quality gates required, integration checkpoint frequency, reviewer budget). Its location and format are fixed by the setup skill for these workflows, which is separate from upstream setup.
 
 ### Git scope
 
 - Change review pins a fixed point and the reviewed HEAD, and uses the three-dot diff. An empty diff means no change review happened, and the report says so; the acceptance audit still runs.
 - Repair captures HEAD before starting and reviews the cumulative repair diff.
 - Acceptance audit needs only the pinned current HEAD; branch and SHA go into the report, never into the ticket.
+
+### Spec orchestration
+
+- `implement-spec-reviewed` runs in three phases: pre-flight, gated scheduling, and integration checkpoints ending in the final spec gate. Per-ticket gates and checkpoints are run-time behaviour and live only in this orchestrator; pre-flight is its first phase, not a separate skill, so that the run plan's writer and reader share one owner.
+- **Pre-flight** interviews the developer once: open decisions found in the spec and tickets, test seams per ticket, which reviewers are authorised to receive the code, a reviewer budget, and the checkpoint frequency. A pre-flight-only mode stops after writing the run plan. `implement-reviewed` reuses the same pre-flight logic for a single ticket.
+- The **run plan** is a sidecar report beside the other reports. It records confirmed seams per ticket, authorised reviewers, budget, checkpoint frequency and a content hash of the spec and every ticket. A run validates those hashes before starting and re-runs pre-flight when any changed. Decisions that change requirements are written into the spec or an ADR with the developer's approval, never only into the run plan. Ticket files stay untouched.
+- **Gated scheduling**: a ticket enters the frontier only when every blocker has passed its gate. After a ticket's work merges, the orchestrator records the integration HEAD before and after the merge in the run reports, then runs that ticket's gate (`review-and-resolve`: change review of its merged diff, acceptance audit, bounded remediation) on the merged HEAD. Only COMPLETE or COMPLETE_WITH_WARNINGS resolves the ticket and unblocks its dependants. Gates run concurrently with independent implementers; merges and tracker writes stay serialised. A BLOCKED gate pauses only that ticket's transitive dependants.
+- **Integration checkpoints** audit every resolved ticket plus spec-wide requirements on one snapshot. The configured frequency is one of: after tickets above a dependant-count threshold, every N merges, or end only. The final spec gate always runs. A checkpoint that reopens an earlier ticket pauses its dependants and schedules the repair through the same gate.
+- The helper CLI owns the deterministic parts: computing the frontier from the ticket graph and gate results, run plan validation and hash checks, and the partial-run summary.
 
 ### Distribution
 
@@ -186,7 +205,7 @@ Four user-invoked skills expose this: `implement-reviewed`, `implement-spec-revi
 ## Testing Decisions
 
 - Good tests exercise external behaviour only: process exit codes, JSON output, files written and ticket bytes, never the CLI's internal functions. Expected values come from hand-written fixtures, never recomputed the way the code computes them.
-- **Seam 1, primary, in CI: the helper CLI as a process.** Tests build small fixture git repositories with tickets in the exact upstream format, run the CLI, and assert on output, exit codes and resulting files. A mock adapter (a script returning canned reports, including malformed JSON, wrong SHA, wrong model, a timeout and a source-tree mutation) stands in for real reviewers. This seam covers design scenarios T03, T04, T06 to T09, T11 to T14 and T18 deterministically, plus the gate outcome table.
+- **Seam 1, primary, in CI: the helper CLI as a process.** Tests build small fixture git repositories with tickets in the exact upstream format, run the CLI, and assert on output, exit codes and resulting files. A mock adapter (a script returning canned reports, including malformed JSON, wrong SHA, wrong model, a timeout and a source-tree mutation) stands in for real reviewers. This seam covers design scenarios T03, T04, T06 to T09, T11 to T14 and T18 deterministically, plus the gate outcome table, frontier computation under per-ticket gates (a blocked gate pauses only its dependants), and run plan staleness detection.
 - **Seam 2, in CI: the build and packaging output.** The generated bundle is checked with `claude plugin validate --strict` and `agy plugin validate`, frontmatter is checked with the existing checker, both invocation flags are asserted on every user-invoked skill, and installs run into an isolated HOME and config directory. Covers T21, T22, T24, T28 and T30 where the harness can run headless.
 - **Seam 3, manual or nightly, not in CI: agent smoke tests.** Real harness runs of the four orchestrators on fixture repositories with the mock adapter, and separately with each real adapter, for T01, T02, T05, T10, T15 to T17, T19, T20, T23, T25 to T27 and T29. Results feed the compatibility matrix.
 - Prior art: the repo's only automated check is the frontmatter checker, a Node script run in CI by the check workflow. The new tests follow that pattern (Node, no new framework unless one becomes necessary) and run from the same workflow.

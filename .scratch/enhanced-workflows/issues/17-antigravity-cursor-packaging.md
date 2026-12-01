@@ -1,4 +1,4 @@
-# 15: Antigravity and Cursor packaging, plus compatibility matrix
+# 17: Antigravity and Cursor packaging, plus compatibility matrix
 
 **What to build:** The bundle also installs natively in Antigravity and in Cursor. The build adds a native Antigravity plugin manifest and a release zip with its sha256 for a marketplace route, and a Cursor plugin manifest or a documented skills.sh route. Upgrades and rollbacks leave no duplicate skills. A release compatibility matrix records host versions, install routes, adapters and what was actually tested.
 

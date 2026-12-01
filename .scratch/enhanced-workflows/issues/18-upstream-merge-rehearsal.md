@@ -1,8 +1,8 @@
-# 16: Upstream merge rehearsal and release gates
+# 18: Upstream merge rehearsal and release gates
 
 **What to build:** A maintainer can pull upstream safely and cut a release: a rehearsed merge of `upstream-sync` into `develop` passes all checks, a CI check fails when an upstream skill the bundle depends on changes its contract, and a release is tagged only on a commit that passed every mandatory gate for each supported harness.
 
-**Blocked by:** 13 (`implement-spec-reviewed`), 15 (Antigravity and Cursor packaging, plus compatibility matrix)
+**Blocked by:** 15 (`implement-spec-reviewed`: integration checkpoints and partial results), 17 (Antigravity and Cursor packaging, plus compatibility matrix)
 
 **Status:** ready-for-agent
 
