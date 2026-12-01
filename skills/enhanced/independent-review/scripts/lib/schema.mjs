@@ -14,6 +14,7 @@ const SUPPORTED = new Set([
   "pattern",
   "minLength",
   "minimum",
+  "maximum",
   "required",
   "properties",
   "additionalProperties",
@@ -61,6 +62,9 @@ function check(schema, value, where, errors) {
   }
   if (type === "integer" && value < (schema.minimum ?? -Infinity)) {
     errors.push(`${where} must be at least ${schema.minimum}`);
+  }
+  if (type === "integer" && value > (schema.maximum ?? Infinity)) {
+    errors.push(`${where} must be at most ${schema.maximum}`);
   }
   if (type === "array" && schema.items) {
     value.forEach((item, index) => check(schema.items, item, `${where}[${index}]`, errors));

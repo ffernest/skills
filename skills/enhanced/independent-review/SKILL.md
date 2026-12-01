@@ -3,7 +3,7 @@ name: independent-review
 description: "Get a review from a reviewer in a fresh context on the user's configured model, and record its schema-checked report. Use when a review or acceptance audit must come from someone other than the current context."
 ---
 
-The review comes from a reviewer that has not seen this conversation. If the configured reviewer cannot be run, or its report is rejected, the run is **BLOCKED**: tell the user the `reason`, `message` and `details`, and stop there. How review happens is the user's choice, so the reviewer, its model, its report and the config all stay as they are, and the review stays with the reviewer instead of passing to you.
+The review comes from a reviewer that has not seen this conversation. When the configured reviewer cannot be run, or gives no acceptable report within the run's attempts, the run is **BLOCKED**: tell the user the `reason`, `message` and `details`, and stop there. How review happens is the user's choice, so the reviewer, its model, its report and the config all stay as they are, and the review stays with the reviewer instead of passing to you.
 
 ## Helper CLI
 
@@ -18,7 +18,7 @@ The user keeps it at `docs/agents/review-config.json`, committed, since an uncom
 ```
 
 - `internal`: a native subagent. `model` is a value your host's subagent tool accepts to select a model.
-- `external-cli`: also takes `"adapter": "<id>"`, naming `adapters/<id>.json` in this skill's folder. With no such file, the run is BLOCKED.
+- `external-cli`: also takes `"adapter": "<id>"`, naming `adapters/<id>.json` in this skill's folder. With no such file, the run is BLOCKED. `"timeoutSeconds"` limits each attempt (1 to 86400, default 600).
 
 When the config is missing, show the user this shape and let them choose the mode and model.
 
@@ -26,15 +26,26 @@ When the config is missing, show the user this shape and let them choose the mod
 
 1. **Prepare**: `prepare --ticket <path>`. On `dirty-tree`, show the user the listed paths and ask whether to review the committed HEAD without them. Run `prepare` again with `--isolate` only on their yes. Their uncommitted work stays where it is, with no stash, commit, checkout or reset.
 2. **Review**, by the `reviewer.mode` that `prepare` printed:
-   - `external-cli`: `run --run-dir <runDir>`. It runs the adapter and records the report.
-   - `internal`: dispatch one subagent as below, wait for it, then `record --run-dir <runDir>`. The report file is the reviewer's alone: record it as written.
+   - `external-cli`: `run --run-dir <runDir>`. It runs the adapter, retries and records the report. Let it finish: with every attempt timing out it takes three times `timeoutSeconds`, so give the command that long, in the background if your host needs it.
+   - `internal`: dispatch one subagent as below, wait for it, then `record --run-dir <runDir>`. A subagent that failed or timed out still gets its `record`, which counts the attempt. The report file is the reviewer's alone: record it as written.
+
+From `prepare` until the report is recorded, the repository stays as it is: no commit and no edit, by you or anyone you dispatch.
 
 The review is done when `run` or `record` prints `"ok": true` with `reportJson` and `reportMarkdown`.
+
+## Attempts
+
+A run has three **attempts** at its one review. A retry is the same review again, never a new review round. The CLI keeps the count, and a refusal from `run` or `record` says what is left in `attemptsLeft`:
+
+- **Above 0**, which only `record` prints: dispatch a new subagent with the same prompt, then `record` again. The refusal's details stay with you, so the new reviewer judges for itself.
+- **0**: the run is BLOCKED and closed. Preparing another run, for another three attempts, waits for the user.
+
+On `source-changed`, a watched file or HEAD differs from what `prepare` saw, so no report of this run counts. Show the user the listed paths. The CLI restored nothing, and the `repository:` paths are the user's to keep or undo.
 
 ## Dispatching the internal reviewer
 
 - **Fresh context window.** In Claude Code, use a `general-purpose` subagent, which starts empty (a `fork` inherits this conversation). In Codex, pass `fork_turns: "none"` to a v2 `spawn_agent`, or leave `fork_context` out of a v1 call.
-- **Configured model.** Select `reviewer.requestedModel` with the subagent tool's model parameter. If the tool cannot select that model, or your host cannot give a fresh context, the run is BLOCKED.
+- **Configured model.** Select `reviewer.requestedModel` with the subagent tool's model parameter. If the tool cannot select that model, the model is unavailable, or your host cannot give a fresh context, the run is BLOCKED: tell the user which, with no dispatch on another model.
 - **The whole prompt** is this, with the path filled in. The reviewer forms its own view, so add no summary of the work and no expected result:
 
   > You are the independent reviewer. Call the Skill tool with `acceptance-audit` and follow it for the audit request at `<requestPath>`.
@@ -42,6 +53,8 @@ The review is done when `run` or `record` prints `"ok": true` with `reportJson` 
 ## Reading a record
 
 `schemas/` holds the contract: `audit-request` is what the reviewer is given, `audit-report` is what it returns. The record at `reportJson` holds the facts the CLI established (branch, target SHA, document hashes, requested reviewer) with the reviewer's reply under `report`.
+
+`attempt` is the attempt that produced the report, and `discardedAttempts` is why each earlier one was refused.
 
 `modelEvidence: "requested-unverified"` means the model was asked for and nothing proves it ran. Say so whenever you name the model.
 

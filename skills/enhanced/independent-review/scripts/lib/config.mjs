@@ -21,9 +21,12 @@ export function loadConfig(repo) {
   }
   const errors = schemaErrors("review-config", config);
   if (errors.length > 0) throw invalid(errors);
-  const { mode, adapter } = config.reviewer;
+  const { mode, adapter, timeoutSeconds } = config.reviewer;
   if ((mode === "external-cli") !== (adapter !== undefined)) {
     throw invalid(["reviewer.adapter is required by external-cli mode and allowed by no other"]);
+  }
+  if (mode !== "external-cli" && timeoutSeconds !== undefined) {
+    throw invalid(["reviewer.timeoutSeconds is enforced only in external-cli mode"]);
   }
   return config;
 }
