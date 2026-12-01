@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { Blocked } from "./outcome.mjs";
+import { onFatalSignal } from "./signals.mjs";
 
 /**
  * Puts `content` at `path` in one step: a reader sees the old file or the whole
@@ -19,21 +20,6 @@ export function writeAtomically(path, content) {
   } finally {
     rmSync(temporary, { force: true });
   }
-}
-
-const SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"];
-
-/** Calls `release` if a signal ends the process, which skips any `finally`. */
-function releaseOnSignal(release) {
-  const interrupted = (signal) => {
-    release();
-    stop();
-    // With another listener left, passing the signal on is that one's job.
-    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
-  };
-  const stop = () => SIGNALS.forEach((signal) => process.removeListener(signal, interrupted));
-  SIGNALS.forEach((signal) => process.on(signal, interrupted));
-  return stop;
 }
 
 /**
@@ -55,7 +41,7 @@ export async function withLock(lockPath, reason, work) {
     );
   }
   const release = () => rmSync(lockPath, { force: true });
-  const stop = releaseOnSignal(release);
+  const stop = onFatalSignal(release);
   try {
     return await work();
   } finally {

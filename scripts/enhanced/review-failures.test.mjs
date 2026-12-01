@@ -174,6 +174,7 @@ for (const [name, definition] of [
   ["has a definition with no argv", {}],
   ["has a definition with an empty argv", { argv: [] }],
   ["has a definition with an unknown field", { argv: ["node"], shell: true }],
+  ["names a parser nothing provides", { argv: ["node"], parser: "toString" }],
 ]) {
   test(`an adapter that ${name} is BLOCKED without a retry`, () => {
     const repo = fixtureRepo();
@@ -261,6 +262,23 @@ test("a reviewer that edits the original repository is rejected, and nothing is 
   assert.equal(read(repo, "src/greet.mjs"), BROKEN, "the CLI never discards a file's content");
 });
 
+// git status says nothing about a file with either flag set.
+for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+  test(`an edit to the repository hidden by ${flag} is still rejected (T04)`, () => {
+    const repo = fixtureRepo({ config: internal() });
+    const run = prepare(repo);
+    git(repo, "update-index", flag, "src/greet.mjs");
+    write(repo, "src/greet.mjs", BROKEN);
+    assert.equal(git(repo, "status", "--porcelain"), "", "git status is blind to the edit");
+
+    const result = subagent(repo, run, replyFor(run));
+    blocked(result, "source-changed");
+    assert.deepEqual(result.json.details, ["repository: src/greet.mjs"]);
+    assert.deepEqual(recorded(repo), []);
+    assert.equal(read(repo, "src/greet.mjs"), BROKEN, "nothing is reverted");
+  });
+}
+
 test("a reviewer that edits an uncommitted ticket is rejected", () => {
   const repo = fixtureRepo({ files: { ".gitignore": ".scratch/\n" } });
   const step = () => ({ write: { [join(repo, TICKET)]: "# 01\n" }, reply: report() });
@@ -316,6 +334,88 @@ test("the CLI never writes through a link the reviewer left at the report path",
   });
   assert.equal(runWith(repo, run, adapter).status, 0);
   assert.equal(read(repo, "src/greet.mjs"), SOURCE);
+});
+
+// Whatever hides a new file from git must not be of the reviewer's making.
+const HIDDEN = "snapshot: lib/new.js";
+
+for (const [name, step] of [
+  ["a new .gitignore that hides itself", { write: { "lib/.gitignore": "*\n" } }],
+  ["its own .git/info/exclude", { write: { ".git/info/exclude": "lib/\n" } }],
+  [
+    "its own core.excludesFile",
+    {
+      write: { ".git/my-excludes": "lib/\n" },
+      git: [["config", "core.excludesFile", ".git/my-excludes"]],
+    },
+  ],
+]) {
+  test(`a reviewer that hides a new file with ${name} has its report rejected (T04)`, () => {
+    const files = { ...step.write, "lib/new.js": BROKEN };
+    mutationRejected({ ...step, write: files, reply: report() }, HIDDEN);
+  });
+}
+
+for (const [name, hide] of [
+  ["a new .gitignore that hides itself", (repo) => write(repo, "lib/.gitignore", "*\n")],
+  ["the repository's .git/info/exclude", (repo) => write(repo, ".git/info/exclude", "lib/\n")],
+  [
+    "the repository's core.excludesFile",
+    (repo) => {
+      write(repo, ".git/my-excludes", "lib/\n");
+      git(repo, "config", "core.excludesFile", join(repo, ".git/my-excludes"));
+    },
+  ],
+]) {
+  test(`a new file in the repository hidden with ${name} is still rejected (T04)`, () => {
+    const repo = fixtureRepo({ config: internal() });
+    const run = prepare(repo);
+    hide(repo);
+    write(repo, "lib/new.js", BROKEN);
+    assert.equal(git(repo, "status", "--porcelain"), "", "git status is blind to the file");
+
+    const result = subagent(repo, run, replyFor(run));
+    blocked(result, "source-changed");
+    assert.ok(
+      result.json.details.includes("repository: lib/new.js"),
+      JSON.stringify(result.json.details),
+    );
+    assert.deepEqual(recorded(repo), []);
+    assert.equal(read(repo, "lib/new.js"), BROKEN, "nothing is removed");
+  });
+}
+
+test("the ignore rules in place at prepare still cover what is written later", () => {
+  const excludes = tempDir();
+  write(excludes, "ignore", "*.swp\n");
+  const repo = fixtureRepo({
+    config: internal(),
+    files: {
+      ".gitignore": "node_modules/\nbuild/*\n!build/keep\n",
+      "src/.gitignore": "out/\n:odd name\n",
+    },
+  });
+  write(repo, ".git/info/exclude", "local-notes/\n");
+  git(repo, "config", "core.excludesFile", join(excludes, "ignore"));
+  const run = prepare(repo);
+  for (const path of [
+    // A package's own ignore file, inside a directory that is already ignored.
+    "node_modules/dep/.gitignore",
+    "node_modules/dep/index.js",
+    "build/app.js",
+    "src/out/app.js",
+    "src/:odd name",
+    "local-notes/today.md",
+    "src/.greet.mjs.swp",
+  ]) {
+    write(repo, path, "*\n");
+  }
+  for (const path of ["node_modules/dep/.gitignore", "build/app.js", "src/out/app.js"]) {
+    write(run.snapshotPath, path, "*\n");
+  }
+
+  const { status, json } = subagent(repo, run, replyFor(run));
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
 });
 
 test("dependencies and test output that git ignores are not source changes", () => {

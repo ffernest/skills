@@ -18,6 +18,7 @@
     "reviewer",
     "excludedChanges",
     "reportPath",
+    "instructionsPath",
     "reportSchemaPath",
     "requestedAt"
   ],
@@ -76,6 +77,7 @@
     },
     "excludedChanges": { "type": "array", "items": { "type": "string" } },
     "reportPath": { "type": "string", "minLength": 1 },
+    "instructionsPath": { "type": "string", "minLength": 1 },
     "reportSchemaPath": { "type": "string", "minLength": 1 },
     "requestedAt": { "type": "string", "minLength": 1 }
   }

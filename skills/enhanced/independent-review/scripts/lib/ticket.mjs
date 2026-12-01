@@ -36,17 +36,22 @@ export function readTicket(file) {
   return source;
 }
 
+// As Markdown reads them. A backtick fence's info string holds no backtick, so a
+// line such as ```npm test``` is inline code. Only a bare fence closes one.
+const OPENING_FENCE = /^\s*(?<fence>`{3,}(?=[^`]*$)|~{3,})/;
+const CLOSING_FENCE = /^\s*(?<fence>`{3,}|~{3,})[ \t]*$/;
+
 /** The lines outside fenced code blocks. A fenced line is replaced by null. */
 function unfenced(source) {
-  let fence = null;
+  let open = null;
   return source.split(/\r?\n/).map((line) => {
-    const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
-    if (fence) {
-      if (marker?.startsWith(fence)) fence = null;
+    const fence = line.match(open ? CLOSING_FENCE : OPENING_FENCE)?.groups.fence;
+    if (open) {
+      if (fence?.startsWith(open)) open = null;
       return null;
     }
-    if (marker) {
-      fence = marker;
+    if (fence) {
+      open = fence;
       return null;
     }
     return line;
@@ -114,15 +119,16 @@ export const acceptanceCriteria = (source) =>
 const STATUS_LINE = /^(?<label>(?:\*\*Status:\*\*|Status:)[ \t]*)(?<value>.*?)(?<tail>[ \t]*)$/;
 
 // The local tracker's words: the triage roles, and wayfinder's two.
-const STATUSES = [
-  "needs-triage",
-  "needs-info",
-  "ready-for-agent",
-  "ready-for-human",
-  "wontfix",
-  "claimed",
-  "resolved",
-];
+export const STATUS = Object.freeze({
+  needsTriage: "needs-triage",
+  needsInfo: "needs-info",
+  readyForAgent: "ready-for-agent",
+  readyForHuman: "ready-for-human",
+  wontfix: "wontfix",
+  claimed: "claimed",
+  resolved: "resolved",
+});
+const STATUSES = Object.values(STATUS);
 
 /** The ticket's native status line: where it is and what it says. */
 export function statusLine(source) {

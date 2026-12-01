@@ -4,12 +4,20 @@
 // sets `resolved`.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acceptReport, unverifiedIds } from "./audit-report.mjs";
-import { decisionReader, openReview, openRun, receiptPath, sha256 } from "./commands.mjs";
+import { unverifiedIds } from "./audit-report.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
-import { criteriaItems, locateTicket, readTicket, rewriteTicket, statusLine } from "./ticket.mjs";
+import { recordedReport } from "./record.mjs";
+import { openReview, openRun, sha256 } from "./run.mjs";
+import {
+  STATUS,
+  criteriaItems,
+  locateTicket,
+  readTicket,
+  rewriteTicket,
+  statusLine,
+} from "./ticket.mjs";
 
 export function ticketStatus({ ticket }) {
   const repo = repositoryRoot(process.cwd());
@@ -24,51 +32,27 @@ export function ticketStatus({ ticket }) {
   };
 }
 
-/** A review's recorded report, checked again before it may change anything. */
-function recordedReport({ repository, request, runDir, reportJson }) {
-  if (!existsSync(reportJson)) {
-    throw new Blocked("report-missing", `No audit is recorded at ${reportJson}.`);
-  }
-  const text = readFileSync(reportJson, "utf8");
-  const { report } = JSON.parse(text);
-  const accepted = acceptReport(
-    request,
-    JSON.stringify(report),
-    decisionReader(repository, request),
-  );
-  // The reviews area is open to anything that can write the repository, so only
-  // the very bytes `run` or `record` wrote count.
-  const receipt = receiptPath(runDir, request.reviewId);
-  if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== sha256(text)) {
-    throw new Blocked(
-      "record-untrusted",
-      `${reportJson} is not the record this run wrote, so it changes nothing. Audit again.`,
-    );
-  }
-  return accepted;
-}
-
 const distinct = (values) => [...new Set(values)];
 
 /**
  * The status the audit leaves the ticket in, and which criteria it disproved.
- * An unclear requirement goes back to the user: from `resolved`, and from the
- * queue an agent would pick it up from. A defect alone reopens only `resolved`,
- * since every other status already says the ticket is not done.
+ * An unclear requirement goes back to the user, whatever stage the ticket is at.
+ * A defect alone reopens only `resolved`, since every other status already says
+ * the ticket is not done.
  */
 function decide(before, criteria) {
   // Closed as not planned, so there is nothing to reopen or correct.
-  if (before === "wontfix") return { after: before, failed: [], questions: [] };
+  if (before === STATUS.wontfix) return { after: before, failed: [], questions: [] };
 
   const failed = distinct(criteria.filter((c) => c.result === "FAIL").map((c) => c.id));
   const questions = criteria
     .filter((c) => c.ambiguity !== null)
     .map(({ id, ambiguity }) => ({ id, question: ambiguity }));
   let after = before;
-  if (questions.length > 0 && ["resolved", "ready-for-agent"].includes(before)) {
-    after = "needs-info";
-  } else if (failed.length > 0 && before === "resolved") {
-    after = "ready-for-agent";
+  if (questions.length > 0) {
+    after = STATUS.needsInfo;
+  } else if (failed.length > 0 && before === STATUS.resolved) {
+    after = STATUS.readyForAgent;
   }
   return { after, failed, questions };
 }

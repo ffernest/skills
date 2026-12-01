@@ -2,66 +2,45 @@
 // assert only on exit codes, JSON output and files. The mock adapter in
 // fixtures/ stands in for a reviewer.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  MOCK,
+  TICKET,
+  blocked,
+  cli,
+  cliAsync,
+  cliAt,
+  external,
+  fixtureRepo,
+  git,
+  internal,
+  ok,
+  prepare,
+  readJson,
+  replyFor,
+  report,
+  scratch,
+  startCli,
+  tempDir,
+  write,
+} from "./fixtures/review-harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const CLI = join(here, "../../skills/enhanced/independent-review/scripts/cli.mjs");
-const MOCK = join(here, "fixtures", "mock-adapter.mjs");
 const GATED = join(here, "fixtures", "gated-adapter.mjs");
-
-const temps = [];
-after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
-
-function tempDir() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "review-cli-test-")));
-  temps.push(dir);
-  return dir;
-}
-
-/** Run directories land here, so they are removed with everything else. */
-const scratch = tempDir();
-
-const ENV = {
-  PATH: process.env.PATH,
-  HOME: scratch,
-  TMPDIR: scratch,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_AUTHOR_NAME: "Fixture",
-  GIT_AUTHOR_EMAIL: "fixture@example.invalid",
-  GIT_COMMITTER_NAME: "Fixture",
-  GIT_COMMITTER_EMAIL: "fixture@example.invalid",
-};
-
-function write(root, path, content) {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
-}
-
-function git(repo, ...args) {
-  const result = spawnSync("git", args, { cwd: repo, env: ENV, encoding: "utf8" });
-  assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
-  return result.stdout.trim();
-}
-
-const TICKET = ".scratch/greeting/issues/01-greet.md";
 
 // The local ticket template of upstream `to-tickets`, as a resolved ticket.
 const TICKET_BODY = `# 01: Greet by name
@@ -76,67 +55,21 @@ const TICKET_BODY = `# 01: Greet by name
 - [x] greet with no name returns "Hello, stranger"
 `;
 
-const EXTERNAL = {
-  version: 1,
-  authorizedAdapters: ["mock"],
-  reviewer: { mode: "external-cli", adapter: "mock", model: "reviewer-model-1" },
-};
-
 /**
  * One commit and no earlier history: the shape of a legacy resolved ticket
  * whose original worktree and commits are gone.
  */
-function fixtureRepo({ config = EXTERNAL, files = {} } = {}) {
-  const repo = tempDir();
-  const all = {
-    "src/greet.mjs": "export const greet = (name) => `Hello, ${name}`;\n",
-    "docs/adr/0001-greeting.md":
-      "# Greeting\n\nStatus: accepted\n\nThe user approved dropping\nthe stranger greeting.\n",
-    ".scratch/greeting/spec.md": "# Spec: Greeting\n\nGreet people.\n",
-    [TICKET]: TICKET_BODY,
-    "docs/agents/review-config.json": config && `${JSON.stringify(config, null, 2)}\n`,
-    ...files,
-  };
-  for (const [path, content] of Object.entries(all)) {
-    if (content !== null) write(repo, path, content);
-  }
-  git(repo, "init", "--quiet", "-b", "main");
-  git(repo, "add", "-A");
-  git(repo, "commit", "--quiet", "-m", "squashed history");
-  return repo;
-}
-
-function cli(repo, ...args) {
-  const result = spawnSync(process.execPath, [CLI, ...args], {
-    cwd: repo,
-    env: ENV,
-    encoding: "utf8",
+function resolvedRepo({ config, files = {} } = {}) {
+  return fixtureRepo({
+    config,
+    message: "squashed history",
+    files: {
+      "docs/adr/0001-greeting.md":
+        "# Greeting\n\nStatus: accepted\n\nThe user approved dropping\nthe stranger greeting.\n",
+      [TICKET]: TICKET_BODY,
+      ...files,
+    },
   });
-  let json;
-  try {
-    json = JSON.parse(result.stdout);
-  } catch {
-    assert.fail(`not JSON on stdout (exit ${result.status}): ${result.stdout}${result.stderr}`);
-  }
-  return { status: result.status, json };
-}
-
-/** The CLI started without waiting, for commands that must overlap. */
-function cliAsync(repo, ...args) {
-  const child = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: ENV });
-  let stdout = "";
-  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
-  return new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", (status) => resolve({ status, json: JSON.parse(stdout) }));
-  });
-}
-
-function ok(repo, ...args) {
-  const { status, json } = cli(repo, ...args);
-  assert.equal(status, 0, JSON.stringify(json, null, 2));
-  assert.equal(json.ok, true);
-  return json;
 }
 
 function criterion(id, overrides = {}) {
@@ -168,22 +101,9 @@ function finding(id, criterionId, overrides = {}) {
   };
 }
 
-function cannedReport(overrides = {}) {
-  return {
-    schemaVersion: 1,
-    runId: "$RUN_ID",
-    reviewId: "$REVIEW_ID",
-    operation: "acceptance-audit",
-    axis: "acceptance",
-    targetSha: "$TARGET_SHA",
-    selfReportedModel: "mock-model",
-    criteria: [criterion("AC1"), criterion("AC2")],
-    findings: [],
-    limitations: [],
-    errors: [],
-    ...overrides,
-  };
-}
+/** A report passing both of the resolved ticket's criteria. */
+const cannedReport = (overrides = {}) =>
+  report({ criteria: [criterion("AC1"), criterion("AC2")], ...overrides });
 
 /** An adapters directory whose `mock` adapter replies with `reply`. */
 function mockAdapters(reply) {
@@ -195,10 +115,6 @@ function mockAdapters(reply) {
     JSON.stringify({ argv: [process.execPath, MOCK, "{request}", join(dir, "canned.json")] }),
   );
   return dir;
-}
-
-function prepare(repo, ...extra) {
-  return ok(repo, "prepare", "--ticket", TICKET, ...extra);
 }
 
 /** Prepares a run and has the mock adapter review it. */
@@ -219,12 +135,8 @@ function treeState(repo) {
   return state;
 }
 
-function readJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
-
 test("an audit writes canonical JSON and Markdown under the feature's reviews area", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const head = git(repo, "rev-parse", "HEAD");
   const { run, status, json } = audit(repo);
   assert.equal(status, 0, JSON.stringify(json, null, 2));
@@ -272,7 +184,7 @@ test("an audit writes canonical JSON and Markdown under the feature's reviews ar
 });
 
 test("audit mode leaves every ticket and source file byte for byte unchanged", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const head = git(repo, "rev-parse", "HEAD");
   const before = treeState(repo);
   const refs = git(repo, "for-each-ref");
@@ -298,13 +210,6 @@ test("audit mode leaves every ticket and source file byte for byte unchanged", (
   assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
 });
 
-function blocked(result, reason) {
-  assert.equal(result.status, 3, JSON.stringify(result.json, null, 2));
-  assert.equal(result.json.ok, false);
-  assert.equal(result.json.outcome, "BLOCKED");
-  assert.equal(result.json.reason, reason, result.json.message);
-}
-
 /** One uncommitted edit, one staged file and one untracked file. */
 function dirty(repo) {
   write(repo, "src/greet.mjs", "export const greet = () => 'work in progress';\n");
@@ -316,7 +221,7 @@ function dirty(repo) {
 const DIRTY_PATHS = ["src/greet.mjs", "src/new idea.mjs", "src/staged.mjs"];
 
 test("a dirty working tree is refused and nothing in it is touched", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   dirty(repo);
   const before = treeState(repo);
   const status = git(repo, "status", "--porcelain");
@@ -330,7 +235,7 @@ test("a dirty working tree is refused and nothing in it is touched", () => {
 });
 
 test("--isolate audits the committed HEAD and keeps the uncommitted changes", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   dirty(repo);
   const before = treeState(repo);
   const status = git(repo, "status", "--porcelain");
@@ -355,7 +260,7 @@ test("--isolate audits the committed HEAD and keeps the uncommitted changes", ()
 });
 
 test("the snapshot is detached from the source repository", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const refs = git(repo, "for-each-ref");
   const { snapshotPath, targetSha } = prepare(repo);
 
@@ -367,7 +272,7 @@ test("the snapshot is detached from the source repository", () => {
 });
 
 test("reports from an earlier audit do not make the tree dirty", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   assert.equal(audit(repo).status, 0);
   const second = audit(repo);
   assert.equal(second.status, 0, JSON.stringify(second.json));
@@ -375,14 +280,14 @@ test("reports from an earlier audit do not make the tree dirty", () => {
 });
 
 test("a linked worktree can be audited on its own branch", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const worktree = join(tempDir(), "linked");
   git(repo, "worktree", "add", "--quiet", "-b", "feature", worktree);
   assert.equal(prepare(worktree).branch, "feature");
 });
 
 test("a detached HEAD is refused, since the audit names a branch", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   git(repo, "checkout", "--quiet", "--detach");
   blocked(cli(repo, "prepare", "--ticket", TICKET), "detached-head");
 });
@@ -394,7 +299,7 @@ test("outside a git repository the run is blocked", () => {
 });
 
 test("a snapshot that cannot be made blocks the run", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const blob = git(repo, "rev-parse", "HEAD:src/greet.mjs");
   rmSync(join(repo, ".git/objects", blob.slice(0, 2), blob.slice(2)));
   blocked(cli(repo, "prepare", "--ticket", TICKET), "snapshot-failed");
@@ -402,14 +307,14 @@ test("a snapshot that cannot be made blocks the run", () => {
 
 test("requirements come from the working tree and say whether HEAD has them", () => {
   // The tracker is ignored, so the committed snapshot has no ticket at all.
-  const repo = fixtureRepo({ files: { ".gitignore": ".scratch/\n" } });
+  const repo = resolvedRepo({ files: { ".gitignore": ".scratch/\n" } });
   const run = prepare(repo);
   const request = readJson(run.requestPath);
   assert.equal(request.ticket.matchesTargetSha, false);
   assert.equal(readFileSync(request.ticket.copyPath, "utf8"), TICKET_BODY);
   assert.equal(existsSync(join(run.snapshotPath, TICKET)), false);
 
-  const committed = readJson(prepare(fixtureRepo()).requestPath);
+  const committed = readJson(prepare(resolvedRepo()).requestPath);
   assert.equal(committed.ticket.matchesTargetSha, true);
   assert.equal(committed.spec.matchesTargetSha, true);
 });
@@ -417,7 +322,7 @@ test("requirements come from the working tree and say whether HEAD has them", ()
 for (const [name, config, reason, detail] of [
   ["no config", null, "config-missing"],
   ["unparseable config", "{nope", "config-invalid"],
-  ["an unknown version", { ...EXTERNAL, version: 2 }, "config-invalid", /version must be 1/],
+  ["an unknown version", { ...external(), version: 2 }, "config-invalid", /version must be 1/],
   [
     "an unknown reviewer mode",
     { version: 1, reviewer: { mode: "self", model: "m" } },
@@ -432,7 +337,7 @@ for (const [name, config, reason, detail] of [
   ],
   [
     "a misspelt field",
-    { ...EXTERNAL, polcy: {} },
+    { ...external(), polcy: {} },
     "config-invalid",
     /polcy is not an allowed field/,
   ],
@@ -451,7 +356,7 @@ for (const [name, config, reason, detail] of [
 ]) {
   test(`${name} blocks the run before any snapshot is made`, () => {
     const raw = typeof config === "string";
-    const repo = fixtureRepo({
+    const repo = resolvedRepo({
       config: raw ? null : config,
       files: raw ? { "docs/agents/review-config.json": config } : {},
     });
@@ -465,18 +370,18 @@ for (const [name, config, reason, detail] of [
 }
 
 test("a ticket that does not exist blocks the run", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const missing = ".scratch/greeting/issues/99-gone.md";
   blocked(cli(repo, "prepare", "--ticket", missing), "ticket-not-found");
 });
 
 test("a ticket outside a feature's issues folder blocks the run", () => {
-  const repo = fixtureRepo({ files: { "notes/01-greet.md": TICKET_BODY } });
+  const repo = resolvedRepo({ files: { "notes/01-greet.md": TICKET_BODY } });
   blocked(cli(repo, "prepare", "--ticket", "notes/01-greet.md"), "ticket-location");
 });
 
 test("a ticket may be named relative to a subdirectory or by absolute path", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   for (const [cwd, ticket] of [
     [join(repo, ".scratch/greeting"), "issues/01-greet.md"],
     [repo, join(repo, TICKET)],
@@ -487,12 +392,12 @@ test("a ticket may be named relative to a subdirectory or by absolute path", () 
 });
 
 test("a feature with no spec is audited without one", () => {
-  const repo = fixtureRepo({ files: { ".scratch/greeting/spec.md": null } });
+  const repo = resolvedRepo({ files: { ".scratch/greeting/spec.md": null } });
   assert.equal(readJson(prepare(repo).requestPath).spec, null);
 });
 
 function criteriaOf(body) {
-  return prepare(fixtureRepo({ files: { [TICKET]: body } })).criteria;
+  return prepare(resolvedRepo({ files: { [TICKET]: body } })).criteria;
 }
 
 test("criteria skip code fences and comments, and keep wrapped lines whole", () => {
@@ -519,6 +424,45 @@ Some prose that is not part of any criterion.
     { id: "AC1", text: "first criterion, wrapped onto a second line" },
     { id: "AC2", text: "second criterion" },
     { id: "AC3", text: "nested third criterion" },
+  ]);
+});
+
+test("a line that opens with an inline code span starts no code fence", () => {
+  const body = `**Status:** resolved
+
+- [ ] the suite passes:
+  \`\`\`npm test\`\`\` must be green
+- [ ] second criterion
+- [ ] third criterion
+`;
+  assert.deepEqual(criteriaOf(body), [
+    { id: "AC1", text: "the suite passes: ```npm test``` must be green" },
+    { id: "AC2", text: "second criterion" },
+    { id: "AC3", text: "third criterion" },
+  ]);
+});
+
+test("only a bare fence of the same kind and length closes a code fence", () => {
+  const body = `**Status:** resolved
+
+\`\`\`\`markdown
+\`\`\`
+- [ ] still the example
+\`\`\`\` js
+- [ ] still the example
+~~~~
+- [ ] still the example
+\`\`\`\`\`  
+- [ ] first criterion
+
+~~~ a \`tilde\` fence may say anything
+- [ ] another example
+~~~
+- [ ] second criterion
+`;
+  assert.deepEqual(criteriaOf(body), [
+    { id: "AC1", text: "first criterion" },
+    { id: "AC2", text: "second criterion" },
   ]);
 });
 
@@ -562,7 +506,7 @@ None
 });
 
 test("edited requirements are audited as edited, not listed as left out", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   write(repo, TICKET, `${TICKET_BODY}- [ ] greet trims the name\n`);
   write(repo, ".scratch/greeting/spec.md", "# Spec: Greeting\n\nGreet people politely.\n");
   write(repo, "src/idea.mjs", "export {};\n");
@@ -577,7 +521,7 @@ test("edited requirements are audited as edited, not listed as left out", () => 
 });
 
 test("a legacy resolved ticket with no history or worktree can be audited (T09)", () => {
-  const source = fixtureRepo();
+  const source = resolvedRepo();
   git(source, "commit", "--quiet", "--allow-empty", "-m", "later, unrelated work");
   const repo = join(tempDir(), "shallow");
   git(source, "clone", "--quiet", "--depth", "1", `file://${source}`, repo);
@@ -589,22 +533,12 @@ test("a legacy resolved ticket with no history or worktree can be audited (T09)"
 });
 
 test("a ticket with no acceptance criteria cannot be audited", () => {
-  const repo = fixtureRepo({ files: { [TICKET]: "# 01: Greet\n\n**Status:** resolved\n" } });
+  const repo = resolvedRepo({ files: { [TICKET]: "# 01: Greet\n\n**Status:** resolved\n" } });
   blocked(cli(repo, "prepare", "--ticket", TICKET), "no-criteria");
 });
 
-const INTERNAL = { version: 1, reviewer: { mode: "internal", model: "reviewer-model-1" } };
-
-/** The canned report as a native subagent would write it, with the run filled in. */
-function replyFor(run, report) {
-  return JSON.stringify(report)
-    .replaceAll("$RUN_ID", run.runId)
-    .replaceAll("$REVIEW_ID", run.reviewId)
-    .replaceAll("$TARGET_SHA", run.targetSha);
-}
-
 test("internal mode records the report a subagent wrote", () => {
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
   const run = prepare(repo);
   writeFileSync(run.reportPath, replyFor(run, cannedReport({ selfReportedModel: null })));
   const json = ok(repo, "record", "--run-dir", run.runDir);
@@ -619,23 +553,23 @@ test("internal mode records the report a subagent wrote", () => {
 });
 
 test("internal mode with no report is blocked", () => {
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
   const run = prepare(repo);
   blocked(cli(repo, "record", "--run-dir", run.runDir), "report-missing");
 });
 
 test("each mode accepts a report only by its own route", () => {
-  const external = fixtureRepo();
-  const run = prepare(external);
+  const byAdapter = resolvedRepo();
+  const run = prepare(byAdapter);
   writeFileSync(run.reportPath, replyFor(run, cannedReport()));
   // Otherwise whoever is orchestrating could write the review themselves.
-  blocked(cli(external, "record", "--run-dir", run.runDir), "wrong-reviewer-mode");
+  blocked(cli(byAdapter, "record", "--run-dir", run.runDir), "wrong-reviewer-mode");
 
-  const internal = fixtureRepo({ config: INTERNAL });
-  const { runDir } = prepare(internal);
+  const bySubagent = resolvedRepo({ config: internal() });
+  const { runDir } = prepare(bySubagent);
   const adapters = mockAdapters(cannedReport());
   blocked(
-    cli(internal, "run", "--run-dir", runDir, "--adapters-dir", adapters),
+    cli(bySubagent, "run", "--run-dir", runDir, "--adapters-dir", adapters),
     "wrong-reviewer-mode",
   );
 });
@@ -646,7 +580,7 @@ for (const [name, definition, reason] of [
   ["exits non-zero", { argv: [process.execPath, "-e", "process.exit(7)"] }, "reviewer-failed"],
 ]) {
   test(`an adapter that ${name} blocks the run`, () => {
-    const repo = fixtureRepo();
+    const repo = resolvedRepo();
     const adapters = tempDir();
     if (definition) write(adapters, "mock.json", JSON.stringify(definition));
     const { runDir } = prepare(repo);
@@ -656,8 +590,8 @@ for (const [name, definition, reason] of [
 }
 
 test("adapter arguments are passed through without a shell", () => {
-  const repo = fixtureRepo({
-    config: { ...EXTERNAL, reviewer: { ...EXTERNAL.reviewer, model: "m; $(touch pwned)" } },
+  const repo = resolvedRepo({
+    config: external({ model: "m; $(touch pwned)" }),
   });
   const adapters = mockAdapters(cannedReport());
   const definition = readJson(join(adapters, "mock.json"));
@@ -668,7 +602,7 @@ test("adapter arguments are passed through without a shell", () => {
   assert.equal(existsSync(join(run.snapshotPath, "pwned")), false);
 });
 
-function rejected(reply, reason, detail, repo = fixtureRepo()) {
+function rejected(reply, reason, detail, repo = resolvedRepo()) {
   const { status, json } = audit(repo, reply);
   blocked({ status, json }, reason);
   assert.match(json.details.join("\n"), detail);
@@ -778,9 +712,89 @@ for (const [name, reply, detail] of [
   test(`a report that ${name} is rejected`, () => rejected(reply, "report-rules", detail));
 }
 
+const failedAt = (path, line) =>
+  second(
+    { result: "FAIL", tests: [notRun], codeLocations: [{ path, line }] },
+    { findings: [finding("AUD-001", "AC2")] },
+  );
+
+// src/greet.mjs has one line.
+for (const [name, reply, detail] of [
+  [
+    "fails a criterion at a file that does not exist",
+    failedAt("nope/missing.js", 999),
+    /AC2: nope\/missing\.js is not a file at the target SHA/,
+  ],
+  [
+    "passes a criterion at a file that does not exist",
+    second({ codeLocations: [{ path: "ghost.js", line: null }] }),
+    /AC2: ghost\.js is not a file at the target SHA/,
+  ],
+  [
+    "cites a line past the end of a file",
+    failedAt("src/greet.mjs", 2),
+    /AC2: src\/greet\.mjs has no line 2/,
+  ],
+  ["cites a folder", failedAt("src", null), /AC2: src is not a file at the target SHA/],
+  [
+    "cites a path outside the repository",
+    failedAt("../greet.mjs", null),
+    /AC2: \.\.\/greet\.mjs is not a plain repository-relative path/,
+  ],
+  [
+    "cites a path that is not in its plain form",
+    failedAt("./src/greet.mjs", 1),
+    /not a plain repository-relative path/,
+  ],
+  [
+    "cites a missing file beside a real one",
+    second({
+      codeLocations: [
+        { path: "src/greet.mjs", line: 1 },
+        { path: "ghost.js", line: 1 },
+      ],
+    }),
+    /AC2: ghost\.js is not a file/,
+  ],
+  [
+    "cites a missing file under an UNVERIFIED result",
+    second({
+      result: "UNVERIFIED",
+      codeLocations: [{ path: "ghost.js", line: 1 }],
+      limitations: ["node is not installed"],
+    }),
+    /AC2: ghost\.js is not a file/,
+  ],
+]) {
+  test(`a report that ${name} is rejected`, () => rejected(reply, "report-rules", detail));
+}
+
+test("code the audited commit lacks cannot be cited, though the working tree has it", () => {
+  const repo = resolvedRepo();
+  write(repo, "src/idea.mjs", "export {};\n");
+  const run = prepare(repo, "--isolate");
+  const adapters = mockAdapters(failedAt("src/idea.mjs", 1));
+  const result = cli(repo, "run", "--run-dir", run.runDir, "--adapters-dir", adapters);
+  blocked(result, "report-rules");
+  assert.match(result.json.details.join("\n"), /src\/idea\.mjs is not a file at the target SHA/);
+});
+
+// Missing behaviour has no line of its own, so the report cites where it looked.
+for (const [name, line] of [
+  ["a whole file", null],
+  ["its last line, which ends without a newline", 3],
+]) {
+  test(`missing behaviour may FAIL by citing ${name}`, () => {
+    const repo = resolvedRepo({ files: { "src/farewell.mjs": "// one\n\n// three" } });
+    const { status, json } = audit(repo, failedAt("src/farewell.mjs", line));
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
+    assert.equal(json.counts.FAIL, 1);
+  });
+}
+
 test("tests that cannot run give UNVERIFIED, counted as neither PASS nor FAIL", () => {
   const { status, json } = audit(
-    fixtureRepo(),
+    resolvedRepo(),
     second({
       result: "UNVERIFIED",
       codeLocations: [],
@@ -808,7 +822,7 @@ const superseded = (supersededBy) =>
   second({ result: "SUPERSEDED", codeLocations: [], tests: [], supersededBy });
 
 test("SUPERSEDED with a cited, committed decision is recorded with the citation", () => {
-  const { status, json } = audit(fixtureRepo(), superseded(decision));
+  const { status, json } = audit(resolvedRepo(), superseded(decision));
   assert.equal(status, 0, JSON.stringify(json));
   assert.deepEqual(json.counts, { PASS: 1, FAIL: 0, UNVERIFIED: 0, SUPERSEDED: 1 });
   const markdown = readFileSync(json.reportMarkdown, "utf8");
@@ -816,7 +830,7 @@ test("SUPERSEDED with a cited, committed decision is recorded with the citation"
 });
 
 test("SUPERSEDED may cite the spec as the user has it, committed or not", () => {
-  const repo = fixtureRepo({ files: { ".gitignore": ".scratch/\n" } });
+  const repo = resolvedRepo({ files: { ".gitignore": ".scratch/\n" } });
   const { status, json } = audit(
     repo,
     superseded({
@@ -847,9 +861,39 @@ for (const [name, supersededBy, detail] of [
 ]) {
   test(`SUPERSEDED ${name} is rejected`, () => {
     const cited = supersededBy && { ...decision, ...supersededBy };
-    const { status, json } = audit(fixtureRepo(), superseded(cited));
+    const { status, json } = audit(resolvedRepo(), superseded(cited));
     assert.equal(status, 3, JSON.stringify(json));
     assert.match(json.details.join("\n"), detail);
+  });
+}
+
+// A requirement changes only in the spec or an ADR. Any other file can say
+// anything, approved by nobody.
+const DROPPED = "Strangers are not greeted any more.";
+
+for (const document of [
+  "README.md",
+  "docs/adr.md",
+  "docs/adr-notes/0001.md",
+  "docs/ADR/0001.md",
+  ".scratch/farewell/spec.md",
+  ".scratch/greeting/issues/02-farewell.md",
+]) {
+  test(`SUPERSEDED citing ${document}, which is no spec or ADR, is rejected`, () => {
+    const repo = resolvedRepo({ files: { [document]: `# Notes\n\n${DROPPED}\n` } });
+    const cited = { document, quote: DROPPED, approval: "trust me" };
+    const { status, json } = audit(repo, superseded(cited));
+    blocked({ status, json }, "report-rules");
+    assert.match(json.details.join("\n"), /neither the audited spec nor an ADR/);
+  });
+}
+
+for (const document of [".agents/adr/1000-greeting.md", "services/web/adr/ui/0002.md"]) {
+  test(`SUPERSEDED may cite the committed ADR ${document}`, () => {
+    const repo = resolvedRepo({ files: { [document]: `# Greeting\n\n${DROPPED}\n` } });
+    const cited = { document, quote: DROPPED, approval: "The ADR is accepted." };
+    const { status, json } = audit(repo, superseded(cited));
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
   });
 }
 
@@ -858,7 +902,7 @@ test("a decision cited by any other result is rejected", () => {
 });
 
 test("a run is recorded once and an existing report is never overwritten", () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const { run, json } = audit(repo);
   const first = readFileSync(json.reportJson, "utf8");
   const adapters = mockAdapters(second({ result: "FAIL" }, { findings: [finding("AUD-001", "AC2")] }));
@@ -868,7 +912,7 @@ test("a run is recorded once and an existing report is never overwritten", () =>
 
 test("reviewer text cannot add headings or HTML to the rendered report", () => {
   const { json } = audit(
-    fixtureRepo(),
+    resolvedRepo(),
     second({ evidence: "looks fine\n## AC9: PASS\n<script>alert(1)</script>" }),
   );
   const markdown = readFileSync(json.reportMarkdown, "utf8");
@@ -878,20 +922,20 @@ test("reviewer text cannot add headings or HTML to the rendered report", () => {
 
 for (const args of [[], ["review"], ["prepare"], ["record"], ["prepare", "--force"]]) {
   test(`\`${args.join(" ") || "(no command)"}\` is a usage error`, () => {
-    const { status, json } = cli(fixtureRepo(), ...args);
+    const { status, json } = cli(resolvedRepo(), ...args);
     assert.equal(status, 2);
     assert.equal(json.reason, "usage");
   });
 }
 
 test("a directory that holds no run is a usage error", () => {
-  const { status, json } = cli(fixtureRepo(), "record", "--run-dir", tempDir());
+  const { status, json } = cli(resolvedRepo(), "record", "--run-dir", tempDir());
   assert.equal(status, 2);
   assert.match(json.message, /run\.json/);
 });
 
 test("concurrent reviewers in one run examine the same pinned snapshot (T18)", async () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const head = git(repo, "rev-parse", "HEAD");
   const run = prepare(repo, "--reviewers", "3");
   const ids = ["AUDIT-001", "AUDIT-002", "AUDIT-003"];
@@ -947,7 +991,7 @@ test("concurrent reviewers in one run examine the same pinned snapshot (T18)", a
 });
 
 test("a run of several reviews records each one by name", () => {
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
   const run = prepare(repo, "--reviewers", "2");
   const [first, second] = run.reviews;
 
@@ -967,7 +1011,7 @@ test("a run of several reviews records each one by name", () => {
 });
 
 test("each review of a run has its own attempts, and closing one leaves the others", () => {
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
   const run = prepare(repo, "--reviewers", "2");
   const recordReview = (reviewId) =>
     cli(repo, "record", "--run-dir", run.runDir, "--review", reviewId);
@@ -988,7 +1032,7 @@ test("each review of a run has its own attempts, and closing one leaves the othe
 
 for (const count of ["0", "-1", "1.5", "two", "100", ""]) {
   test(`\`--reviewers=${count}\` is a usage error`, () => {
-    const { status, json } = cli(fixtureRepo(), "prepare", "--ticket", TICKET, `--reviewers=${count}`);
+    const { status, json } = cli(resolvedRepo(), "prepare", "--ticket", TICKET, `--reviewers=${count}`);
     assert.equal(status, 2, JSON.stringify(json));
     assert.equal(json.reason, "usage");
   });
@@ -1007,7 +1051,7 @@ function gatedAdapters(reply, gate, count) {
 }
 
 test("two concurrent writes of one report leave a single, whole record", async () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const run = prepare(repo);
   const gate = tempDir();
   const writer = (marker) => [
@@ -1037,14 +1081,11 @@ test("two concurrent writes of one report leave a single, whole record", async (
 });
 
 test("a command that is interrupted releases its review", async () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const run = prepare(repo);
   const gate = tempDir();
-  const child = spawn(
-    process.execPath,
-    [CLI, "run", "--run-dir", run.runDir, "--adapters-dir", gatedAdapters(cannedReport(), gate, 2)],
-    { cwd: repo, env: ENV, stdio: "ignore" },
-  );
+  const adapters = gatedAdapters(cannedReport(), gate, 2);
+  const child = startCli(repo, "run", "--run-dir", run.runDir, "--adapters-dir", adapters);
   const ended = new Promise((resolve) => child.on("exit", (code, signal) => resolve(signal)));
   while (readdirSync(gate).length === 0) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1056,7 +1097,7 @@ test("a command that is interrupted releases its review", async () => {
 });
 
 test("a record is never visible half written", async () => {
-  const repo = fixtureRepo();
+  const repo = resolvedRepo();
   const run = prepare(repo);
   const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
   let done = false;
@@ -1085,7 +1126,7 @@ test("a record is never visible half written", async () => {
 
 /** A prepared internal run with its reviewer's reply written. */
 function awaitingRecord() {
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
   const run = prepare(repo);
   writeFileSync(run.reportPath, replyFor(run, cannedReport()));
   const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
@@ -1137,15 +1178,12 @@ test("the CLI runs from a built bundle, which has no node_modules", () => {
   });
   assert.equal(build.status, 0, build.stderr);
 
-  const repo = fixtureRepo({ config: INTERNAL });
+  const repo = resolvedRepo({ config: internal() });
+  const path = join(bundle, "skills/enhanced/independent-review/scripts/cli.mjs");
   const installed = (...args) => {
-    const result = spawnSync(
-      process.execPath,
-      [join(bundle, "skills/enhanced/independent-review/scripts/cli.mjs"), ...args],
-      { cwd: repo, env: ENV, encoding: "utf8" },
-    );
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    return JSON.parse(result.stdout);
+    const { status, json } = cliAt(path, repo, ...args);
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
+    return json;
   };
   const run = installed("prepare", "--ticket", TICKET);
   assert.ok(run.reportSchemaPath.startsWith(bundle), run.reportSchemaPath);

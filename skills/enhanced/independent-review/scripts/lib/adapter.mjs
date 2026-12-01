@@ -9,8 +9,12 @@ import { PARSERS } from "./parsers.mjs";
 import { runProcess } from "./process.mjs";
 import { schemaErrors } from "./schema.mjs";
 
-// The sibling skill that tells any reviewer how to audit.
-const AUDIT_SKILL = fileURLToPath(new URL("../../../acceptance-audit/SKILL.md", import.meta.url));
+/** How any reviewer is to audit. The request carries this path too. */
+export const AUDIT_INSTRUCTIONS = fileURLToPath(
+  new URL("../../audit-instructions.md", import.meta.url),
+);
+
+const DEFAULT_PARSER = "report";
 
 const unavailable = (id, details) =>
   new Blocked("reviewer-unavailable", `The ${id} reviewer adapter cannot run.`, details);
@@ -26,6 +30,9 @@ export function loadAdapter(adaptersDir, id) {
   }
   const errors = schemaErrors("adapter", definition);
   if (errors.length === 0 && !definition.argv[0]) errors.push("adapter.argv names no program");
+  if (errors.length === 0 && !Object.hasOwn(PARSERS, definition.parser ?? DEFAULT_PARSER)) {
+    errors.push(`adapter.parser must be one of ${Object.keys(PARSERS).join(", ")}`);
+  }
   if (errors.length === 0 && definition.modelPattern) {
     try {
       new RegExp(definition.modelPattern);
@@ -57,10 +64,10 @@ export function assertFullModelId({ id, modelPattern }, model) {
 }
 
 function auditInstructions({ id }) {
-  if (!existsSync(AUDIT_SKILL)) {
-    throw unavailable(id, [`the acceptance-audit skill is not installed at ${AUDIT_SKILL}`]);
+  if (!existsSync(AUDIT_INSTRUCTIONS)) {
+    throw unavailable(id, [`the audit instructions are not installed at ${AUDIT_INSTRUCTIONS}`]);
   }
-  return readFileSync(AUDIT_SKILL, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  return readFileSync(AUDIT_INSTRUCTIONS, "utf8").trim();
 }
 
 /** The report schema as one argument, without the dialect URI that claude rejects. */
@@ -72,8 +79,7 @@ function inlineSchema(path) {
 // What each {placeholder} of an argv stands for. Only those used are evaluated.
 const PLACEHOLDERS = {
   model: ({ request }) => request.reviewer.requestedModel,
-  snapshot: ({ request }) => request.snapshotPath,
-  request: ({ requestPath }) => requestPath,
+  request: ({ files }) => files.request,
   requestJson: ({ request }) => JSON.stringify(request, null, 2),
   requirements: ({ request }) => dirname(request.ticket.copyPath),
   instructions: auditInstructions,
@@ -86,11 +92,11 @@ const PLACEHOLDER = new RegExp(`\\{(${Object.keys(PLACEHOLDERS).join("|")})\\}`,
  * Runs the adapter in a prepared run's snapshot and gives
  * {reply, servedModel, modelEvidence}.
  */
-export async function invokeAdapter(adapter, { request, requestPath, timeoutSeconds }) {
-  const { id, argv, parser = "report" } = adapter;
+export async function invokeAdapter(adapter, { request, files, timeoutSeconds }) {
+  const { id, argv, parser = DEFAULT_PARSER } = adapter;
   // One pass, so a placeholder inside a filled-in value stays as text.
   const filled = argv.map((arg) =>
-    arg.replace(PLACEHOLDER, (_, key) => PLACEHOLDERS[key]({ id, request, requestPath })),
+    arg.replace(PLACEHOLDER, (_, key) => PLACEHOLDERS[key]({ id, request, files })),
   );
   const cwd = request.snapshotPath;
   const ended = await runProcess(filled, { cwd, timeoutMs: timeoutSeconds * 1000 });

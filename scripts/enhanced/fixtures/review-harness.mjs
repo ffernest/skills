@@ -1,4 +1,4 @@
-// Fixture repositories and a CLI driver for the reviewer failure tests.
+// Fixture repositories and a CLI driver for the helper CLI tests.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "../../../skills/enhanced/independent-review/scripts/cli.mjs");
-const MOCK = join(here, "mock-adapter.mjs");
+export const MOCK = join(here, "mock-adapter.mjs");
 
 const temps = [];
 after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -30,7 +30,7 @@ export function tempDir() {
 }
 
 /** Run directories land here, so they are removed with everything else. */
-const scratch = tempDir();
+export const scratch = tempDir();
 
 const ENV = {
   PATH: process.env.PATH,
@@ -79,20 +79,23 @@ export const internal = (reviewer = {}) => ({
   reviewer: { mode: "internal", model: "reviewer-model-1", ...reviewer },
 });
 
-export function fixtureRepo({ config = external(), files = {} } = {}) {
+/** One commit of a small project. A `config` or a file that is null is left out. */
+export function fixtureRepo({ config = external(), files = {}, message = "fixture" } = {}) {
   const repo = tempDir();
   const all = {
     "src/greet.mjs": SOURCE,
     ".gitignore": "node_modules/\ncoverage/\n",
     ".scratch/greeting/spec.md": "# Spec: Greeting\n\nGreet people.\n",
     [TICKET]: TICKET_BODY,
-    "docs/agents/review-config.json": `${JSON.stringify(config, null, 2)}\n`,
+    "docs/agents/review-config.json": config && `${JSON.stringify(config, null, 2)}\n`,
     ...files,
   };
-  for (const [path, content] of Object.entries(all)) write(repo, path, content);
+  for (const [path, content] of Object.entries(all)) {
+    if (content !== null) write(repo, path, content);
+  }
   git(repo, "init", "--quiet", "-b", "main");
   git(repo, "add", "-A");
-  git(repo, "commit", "--quiet", "-m", "fixture");
+  git(repo, "commit", "--quiet", "-m", message);
   return repo;
 }
 
@@ -120,6 +123,25 @@ function runCli(path, env, repo, args) {
     assert.fail(`not JSON on stdout (exit ${result.status}): ${result.stdout}${result.stderr}`);
   }
   return { status: result.status, json };
+}
+
+/** A CLI call that must succeed. */
+export function ok(repo, ...args) {
+  const { status, json } = cli(repo, ...args);
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+  assert.equal(json.ok, true);
+  return json;
+}
+
+/** The CLI started without waiting, for commands that must overlap. */
+export function cliAsync(repo, ...args) {
+  const child = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: ENV });
+  let stdout = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, json: JSON.parse(stdout) }));
+  });
 }
 
 /** The CLI started but not waited for, so a test can signal it. */

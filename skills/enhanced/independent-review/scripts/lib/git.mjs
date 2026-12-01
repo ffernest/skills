@@ -2,28 +2,34 @@
 // repository: no stash, checkout, reset, clean or worktree.
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Blocked } from "./outcome.mjs";
 
 // Reports are written here and committed later, so they are not implementation.
 export const REVIEWS_AREA = /^\.scratch\/[^/]+\/reviews\//;
 
-function tryGit(cwd, args, encoding = "utf8", env = process.env) {
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+// A listing with nothing excluded takes in every installed dependency.
+const MAX_LISTING_BYTES = 512 * 1024 * 1024;
+
+function tryGit(cwd, args, { encoding = "utf8", ...options } = {}) {
   return spawnSync("git", ["--no-optional-locks", ...args], {
     cwd,
     encoding,
-    env,
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: MAX_OUTPUT_BYTES,
+    ...options,
   });
 }
 
+function refusal(result, reason, message) {
+  const detail = (result.stderr || result.error?.message || "").trim();
+  return new Blocked(reason, message, detail ? [detail] : []);
+}
+
 /** Runs git, blocking with `reason` when it fails. */
-function git(cwd, args, reason, message) {
-  const result = tryGit(cwd, args);
-  if (result.status !== 0) {
-    const detail = (result.stderr || result.error?.message || "").trim();
-    throw new Blocked(reason, message, detail ? [detail] : []);
-  }
+function git(cwd, args, reason, message, options) {
+  const result = tryGit(cwd, args, options);
+  if (result.status !== 0) throw refusal(result, reason, message);
   return result.stdout;
 }
 
@@ -95,25 +101,66 @@ export function trackedPaths(repo, sha) {
 }
 
 /**
- * The files in the snapshot that `sha` lacks and git does not ignore. A fresh
- * index at `indexPath` answers, so what was staged in the snapshot still counts.
+ * Every file in the tree at `root` that `sha` lacks, ignored or not. The
+ * repository's own git data, at `gitDir`, and a fresh index at `indexPath`
+ * answer, so neither what was staged in the tree nor what the tree's git data
+ * says can leave a file out.
  */
-export function untrackedPaths(snapshot, sha, indexPath) {
-  const target = [`--git-dir=${join(snapshot, ".git")}`, `--work-tree=${snapshot}`];
-  const env = { ...process.env, GIT_INDEX_FILE: indexPath };
-  const ran = [
-    ["read-tree", sha],
-    ["ls-files", "--others", "--exclude-standard", "-z"],
-  ].map((args) => tryGit(snapshot, [...target, ...args], "utf8", env));
-  rmSync(indexPath, { force: true });
-  // With the git data gone, `headOf` is what reports the change.
-  if (ran.some((result) => result.status !== 0)) return [];
-  return ran[1].stdout.split("\0").filter(Boolean);
+export function filesNotIn(gitDir, root, sha, indexPath) {
+  // With the tree gone, its missing files are what report the change.
+  if (!existsSync(root)) return [];
+  const target = [`--git-dir=${gitDir}`, `--work-tree=${root}`];
+  const options = {
+    env: { ...process.env, GIT_INDEX_FILE: indexPath },
+    maxBuffer: MAX_LISTING_BYTES,
+  };
+  const run = (args) =>
+    git(root, [...target, ...args], "git-failed", "The new files could not be listed.", options);
+  try {
+    run(["read-tree", sha]);
+    return run(["ls-files", "--others", "-z"]).split("\0").filter(Boolean);
+  } finally {
+    rmSync(indexPath, { force: true });
+  }
+}
+
+export function initRepository(directory) {
+  // No template: its sample hooks are files nobody here wants written.
+  git(directory, ["init", "--quiet", "--template="], "git-failed", "git init failed.");
+}
+
+/** What core.excludesFile names for the tree at `root`, or null when unset. */
+export function excludesFileSetting(root) {
+  const result = tryGit(root, ["config", "--path", "--get", "core.excludesFile"]);
+  return result.status === 0 ? result.stdout.replace(/\n$/, "") : null;
+}
+
+export function infoExcludePath(root) {
+  const args = ["rev-parse", "--git-path", "info/exclude"];
+  const message = "git's exclude file could not be found.";
+  return resolve(root, git(root, args, "git-failed", message).replace(/\n$/, ""));
+}
+
+/** The `paths` that the rules of the repository at `root` ignore. */
+export function ignoredPaths(root, excludesFile, paths) {
+  // "./" keeps a name that starts with ":" from being read as pathspec magic.
+  const input = paths.map((path) => `./${path}\0`).join("");
+  const args = ["-c", `core.excludesFile=${excludesFile}`, "check-ignore"];
+  const result = tryGit(root, [...args, "--no-index", "-z", "--stdin"], {
+    input,
+    maxBuffer: MAX_LISTING_BYTES,
+  });
+  // 1 says that none of them is ignored.
+  if (result.status !== 0 && result.status !== 1) {
+    throw refusal(result, "git-failed", "git check-ignore failed.");
+  }
+  return new Set(result.stdout.split("\0").filter(Boolean).map((path) => path.slice(2)));
 }
 
 /** The file's bytes as committed at `sha`, or null when it is not there. */
 export function committedBytes(repo, sha, path) {
-  const result = tryGit(repo, ["cat-file", "blob", `${sha}:${path}`], "buffer");
+  const args = ["cat-file", "blob", `${sha}:${path}`];
+  const result = tryGit(repo, args, { encoding: "buffer" });
   return result.status === 0 ? result.stdout : null;
 }
 

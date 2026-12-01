@@ -10,12 +10,10 @@ disable-model-invocation: true
 | Mode | What it may change |
 |---|---|
 | `reopen` (default) | Reports, then the ticket's status and checkboxes |
-| `audit` | Reports only |
+| `audit` | Reports only: every ticket file stays byte for byte as it is |
 | `repair` | Not built yet. Say so and offer reopen or audit, and run one only on the user's yes. The code stays as it is: repair has no manual stand-in |
 
 Both modes leave source files as they are, and you make no commit.
-
-An audit **writes reports only**. In `audit` mode every ticket file stays byte for byte as it is.
 
 1. **Find the ticket**: `.scratch/<feature>/issues/<NN>-<slug>.md`. Given only a number, look for it, and ask when more than one feature has it. Any status can be audited, and no history or original worktree is needed.
 2. **Review**: call the Skill tool with `independent-review`, and follow it to prepare, dispatch and record the audit of that ticket. If it ends BLOCKED, report why and stop.

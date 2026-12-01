@@ -72,7 +72,7 @@ On `report-locked`, another `run` or `record` of this review is still going, so 
 
 ## Reading a record
 
-`schemas/` holds the contract: `audit-request` is what the reviewer is given, `audit-report` is what it returns. The record at `reportJson` holds the facts the CLI established (branch, target SHA, document hashes, requested reviewer) with the reviewer's reply under `report`.
+`schemas/` holds the contract: `audit-request` is what the reviewer is given, `audit-report` is what it returns. `audit-instructions.md` is how every reviewer audits: the request carries its path in `instructionsPath`, and an external adapter sends its text. The record at `reportJson` holds the facts the CLI established (branch, target SHA, document hashes, requested reviewer) with the reviewer's reply under `report`.
 
 `attempt` is the attempt that produced the report, and `discardedAttempts` is why each earlier one was refused.
 

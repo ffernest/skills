@@ -117,8 +117,9 @@ test("claude gets the report schema, the audit instructions, the request and its
 
   const prompt = args[1];
   assert.match(prompt, /^You are the independent reviewer\./);
-  assert.ok(prompt.includes("An audit asks what the code does **now**"), "the audit skill");
-  assert.ok(!prompt.includes("name: acceptance-audit"), "without its frontmatter");
+  const instructions = readFileSync(readJson(prepared.requestPath).instructionsPath, "utf8");
+  assert.ok(instructions.includes("An audit asks what the code does **now**"));
+  assert.ok(prompt.includes(instructions.trim()), "the audit instructions, whole");
   const request = JSON.parse(prompt.match(/<audit_request>\n(.*)\n<\/audit_request>/s)[1]);
   assert.deepEqual(request, readJson(prepared.requestPath));
 
@@ -231,15 +232,25 @@ test("an installed bundle, with no node_modules, audits through claude -p", () =
   assert.ok(claude.calls()[0].args[1].includes("An audit asks what the code does **now**"));
 });
 
-test("an install without the acceptance-audit skill is BLOCKED before claude runs", () => {
+test("the CLI reads nothing from another skill's folder", () => {
   const bundle = builtBundle();
   rmSync(join(bundle, "skills/enhanced/acceptance-audit"), { recursive: true });
   const { repo, prepared, reply } = claudeRun();
   const claude = fakeClaude({ stdout: envelope(MODEL, reply), cliPath: join(bundle, BUNDLED_CLI) });
 
+  const { status, json } = claude.run(repo, prepared);
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+});
+
+test("an install without the audit instructions is BLOCKED before claude runs", () => {
+  const bundle = builtBundle();
+  rmSync(join(bundle, "skills/enhanced/independent-review/audit-instructions.md"));
+  const { repo, prepared, reply } = claudeRun();
+  const claude = fakeClaude({ stdout: envelope(MODEL, reply), cliPath: join(bundle, BUNDLED_CLI) });
+
   const result = claude.run(repo, prepared);
   blocked(result, "reviewer-unavailable");
-  assert.match(result.json.details.join("\n"), /acceptance-audit/);
+  assert.match(result.json.details.join("\n"), /audit instructions/);
   assert.equal(claude.calls().length, 0);
 });
 
