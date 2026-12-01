@@ -13,7 +13,9 @@ The CLI is `scripts/cli.mjs` in the `independent-review` skill's folder; call th
 
 ## Reopen
 
-`reopen --run-dir <runDir>` applies the audit recorded for that run, after `record` or `run` has printed `"ok": true`. That record is its only input: the CLI decides what changes, and it only ever moves a ticket away from done.
+`reopen --run-dir <runDir>` applies the audit recorded for that run, once `record` or `run` has printed `"ok": true` for every review in it. Those records are its only input: the CLI decides what changes, and it only ever moves a ticket away from done. A `FAIL` or ambiguity from any one reviewer counts.
+
+The audit holds only for the branch, HEAD, ticket and spec it pinned, so reopen straight after recording. Any commit, including one that only adds the reports, voids it.
 
 - A `FAIL` unticks that criterion, and takes a `resolved` ticket to `ready-for-agent`.
 - An ambiguity takes a `resolved` or `ready-for-agent` ticket to `needs-info`, ahead of `ready-for-agent`.
@@ -36,4 +38,6 @@ Exit 3 is BLOCKED and leaves the ticket as it was. Report the `reason`, `message
 
 - `status-line`: the ticket needs exactly one status line, holding a known status. The user fixes it.
 - `ticket-encoding`: the file is not UTF-8. The user converts it.
+- `tracker-locked`: another command is writing a ticket. Once it has finished, the same `reopen` can run again. Deleting a leftover lock is the user's call.
+- `stale-audit`: `details` names what moved since the audit, possibly through an earlier `reopen` of this run. The user's commits and edits stay as they are, and a fresh audit judges them.
 - Any other reason means the audit no longer fits the ticket, or there is no usable audit. A fresh audit is the way forward.

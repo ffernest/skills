@@ -33,6 +33,16 @@ export function repositoryRoot(cwd) {
   ).trim();
 }
 
+/** This working tree's own git directory, which `git status` never shows. */
+export function gitDirectory(repo) {
+  return git(
+    repo,
+    ["rev-parse", "--absolute-git-dir"],
+    "git-failed",
+    "The git directory could not be found.",
+  ).trim();
+}
+
 /** The committed HEAD of the named branch that is checked out. */
 export function pinHead(repo) {
   const branch = git(

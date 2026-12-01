@@ -31,6 +31,10 @@ When the config is missing, show the user this shape and let them choose the mod
 
 The review is done when `run` or `record` prints `"ok": true` with `reportJson` and `reportMarkdown`.
 
+## Several reviewers
+
+For more than one opinion on the same code, use one run. `prepare --reviewers <n>` pins HEAD, the ticket and the spec once and prints `reviews`, each with its own `reviewId`, `requestPath` and snapshot. Give each `run` or `record` its `--review <reviewId>`. Dispatch the `internal` reviewers together, one subagent per `requestPath`. The run is done when every review is recorded, and any review that ends BLOCKED leaves the whole run BLOCKED.
+
 ## Dispatching the internal reviewer
 
 - **Fresh context window.** In Claude Code, use a `general-purpose` subagent, which starts empty (a `fork` inherits this conversation). In Codex, pass `fork_turns: "none"` to a v2 `spawn_agent`, or leave `fork_context` out of a v1 call.

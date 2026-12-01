@@ -3,13 +3,17 @@
 // repository. Reviews use internal mode: the test writes the reviewer's report,
 // then `record` accepts it.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,7 +75,10 @@ const RESOLVED = `# 01: Greet by name
 - [x] greet trims the name
 `;
 
-function fixtureRepo(ticket = RESOLVED) {
+const SPEC = ".scratch/greeting/spec.md";
+const SPEC_TEXT = "# Spec: Greeting\n\nGreet people.\n";
+
+function fixtureRepo(ticket = RESOLVED, files = {}) {
   const repo = tempDir();
   write(repo, "src/greet.mjs", "export const greet = (name) => `Hello, ${name}`;\n");
   write(
@@ -85,6 +92,7 @@ function fixtureRepo(ticket = RESOLVED) {
     JSON.stringify({ version: 1, reviewer: { mode: "internal", model: "reviewer-model-1" } }),
   );
   write(repo, TICKET, ticket);
+  for (const [path, content] of Object.entries(files)) write(repo, path, content);
   git(repo, "init", "--quiet", "-b", "main");
   git(repo, "add", "-A");
   git(repo, "commit", "--quiet", "-m", "squashed history");
@@ -104,6 +112,17 @@ function cli(repo, ...args) {
     assert.fail(`not JSON on stdout (exit ${result.status}): ${result.stdout}${result.stderr}`);
   }
   return { status: result.status, json };
+}
+
+/** The CLI started without waiting, for commands that must overlap. */
+function cliAsync(repo, ...args) {
+  const child = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: ENV });
+  let stdout = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, json: JSON.parse(stdout) }));
+  });
 }
 
 function ok(repo, ...args) {
@@ -133,11 +152,10 @@ const UNVERIFIED = {
 };
 
 /**
- * Prepares a run and writes a reviewer's report whose criteria come out as
+ * A reviewer's report for one `review` of `run`, whose criteria come out as
  * `results`, in order. Each FAIL gets the finding it needs.
  */
-function reviewed(repo, results) {
-  const run = ok(repo, "prepare", "--ticket", TICKET);
+function writeReport(run, review, results) {
   const criteria = results.map((result, index) => ({ id: `AC${index + 1}`, ...result }));
   const findings = criteria
     .filter((c) => c.result === "FAIL")
@@ -153,11 +171,11 @@ function reviewed(repo, results) {
       disposition: "OPEN",
     }));
   writeFileSync(
-    run.reportPath,
+    review.reportPath,
     JSON.stringify({
       schemaVersion: 1,
       runId: run.runId,
-      reviewId: run.reviewId,
+      reviewId: review.reviewId,
       operation: "acceptance-audit",
       axis: "acceptance",
       targetSha: run.targetSha,
@@ -168,6 +186,12 @@ function reviewed(repo, results) {
       errors: [],
     }),
   );
+}
+
+/** Prepares a run of one review and writes that reviewer's report. */
+function reviewed(repo, results) {
+  const run = ok(repo, "prepare", "--ticket", TICKET);
+  writeReport(run, run, results);
   return run;
 }
 
@@ -496,16 +520,198 @@ for (const [name, change] of [
     const run = audited(repo, [PASS, FAIL, PASS]);
     const moved = edited(RESOLVED, change);
     writeFileSync(join(repo, TICKET), moved);
-    blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "criteria-changed");
+    blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "stale-audit");
     assert.deepEqual(ticketBytes(repo), Buffer.from(moved));
   });
 }
 
-test("reopening from the same audit twice changes nothing the second time", () => {
+// The first reopen edits the ticket, so the audit no longer describes it.
+test("an audit that has reopened a ticket cannot be replayed onto it", () => {
   const { repo, run, bytes } = reopened(RESOLVED, [PASS, FAIL, PASS]);
-  const again = ok(repo, "reopen", "--run-dir", run.runDir);
-  assert.equal(again.changed, false);
+  blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "stale-audit");
   assert.deepEqual(ticketBytes(repo), bytes);
+});
+
+test("an old audit cannot reopen a ticket that was resolved again after later work", () => {
+  const { repo, run } = reopened(RESOLVED, [PASS, FAIL, PASS]);
+  write(repo, "src/greet.mjs", "export const greet = (name = 'stranger') => `Hello, ${name}`;\n");
+  write(repo, TICKET, RESOLVED);
+  git(repo, "commit", "--quiet", "-am", "fix and resolve again");
+  staleReopen({ repo, run }, /HEAD/);
+});
+
+// Staleness: the audit judged one HEAD and one wording of the requirements.
+// Anything that moves either one before the ticket is changed invalidates it.
+
+/** A resolved ticket, with a spec, whose audit found a defect in AC2. */
+function auditedWithDefect(files = { [SPEC]: SPEC_TEXT }) {
+  const repo = fixtureRepo(RESOLVED, files);
+  return { repo, run: audited(repo, [PASS, FAIL, PASS]) };
+}
+
+/** reopen is refused as stale and the ticket keeps the bytes it has now. */
+function staleReopen({ repo, run }, detail) {
+  const before = ticketBytes(repo);
+  const result = cli(repo, "reopen", "--run-dir", run.runDir);
+  blockedBy(result, "stale-audit");
+  assert.match(result.json.details.join("\n"), detail);
+  assert.deepEqual(ticketBytes(repo), before);
+}
+
+for (const [name, move] of [
+  ["a new commit", (repo) => git(repo, "commit", "--quiet", "--allow-empty", "-m", "later work")],
+  ["another branch at the same commit", (repo) => git(repo, "switch", "--quiet", "-c", "other")],
+]) {
+  test(`HEAD moving to ${name} after the audit invalidates it (T18)`, () => {
+    const state = auditedWithDefect();
+    move(state.repo);
+    staleReopen(state, /HEAD/);
+  });
+}
+
+// Uncommitted edits, so HEAD stays where the audit pinned it.
+for (const [name, change, detail] of [
+  [
+    "gains a note under its comments",
+    (repo) => write(repo, TICKET, `${RESOLVED}\n## Comments\n\nAlso handle emoji.\n`),
+    /01-greet\.md changed/,
+  ],
+  [
+    "has its build note reworded",
+    (repo) => write(repo, TICKET, edited(RESOLVED, ["a name returns", "any name returns"])),
+    /01-greet\.md changed/,
+  ],
+  [
+    "has its spec edited",
+    (repo) => write(repo, SPEC, `${SPEC_TEXT}Greet loudly.\n`),
+    /spec\.md changed/,
+  ],
+  ["has its spec deleted", (repo) => rmSync(join(repo, SPEC)), /spec\.md was removed/],
+]) {
+  test(`a ticket that ${name} after the audit is not changed`, () => {
+    const state = auditedWithDefect();
+    change(state.repo);
+    staleReopen(state, detail);
+  });
+}
+
+test("a spec that appears after the audit invalidates it", () => {
+  const state = auditedWithDefect({});
+  write(state.repo, SPEC, SPEC_TEXT);
+  staleReopen(state, /spec\.md was added/);
+});
+
+test("a stale audit is refused even when it would change nothing", () => {
+  const repo = fixtureRepo();
+  const run = audited(repo, [PASS, PASS, PASS]);
+  git(repo, "commit", "--quiet", "--allow-empty", "-m", "later work");
+  staleReopen({ repo, run }, /HEAD/);
+});
+
+/** A run of two reviews, with the first `outcomes.length` of them recorded. */
+function auditedTwice(...outcomes) {
+  const repo = fixtureRepo();
+  const run = ok(repo, "prepare", "--ticket", TICKET, "--reviewers", "2");
+  outcomes.forEach((results, index) => {
+    const review = run.reviews[index];
+    writeReport(run, review, results);
+    ok(repo, "record", "--run-dir", run.runDir, "--review", review.reviewId);
+  });
+  return { repo, run };
+}
+
+test("reopen waits until every review of the run is recorded", () => {
+  const { repo, run } = auditedTwice([PASS, FAIL, PASS]);
+  const result = cli(repo, "reopen", "--run-dir", run.runDir);
+  blockedBy(result, "report-missing");
+  assert.match(result.json.message, /AUDIT-002\.json/);
+  assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
+});
+
+test("one reopen applies every review of the run: any reviewer's FAIL counts", () => {
+  const { repo, run } = auditedTwice([PASS, FAIL, UNVERIFIED], [FAIL, FAIL, UNVERIFIED]);
+  const json = ok(repo, "reopen", "--run-dir", run.runDir);
+  assert.deepEqual(json.status, { before: "resolved", after: "ready-for-agent" });
+  assert.deepEqual(json.unticked, ["AC1", "AC2"]);
+  assert.deepEqual(json.verificationBlocked, ["AC3"]);
+  const expected = edited(
+    RESOLVED,
+    ["**Status:** resolved", "**Status:** ready-for-agent"],
+    ['- [x] greet("Ada")', '- [ ] greet("Ada")'],
+    ["- [x] greet with no name", "- [ ] greet with no name"],
+  );
+  assert.deepEqual(ticketBytes(repo), Buffer.from(expected));
+});
+
+test("one reviewer's ambiguity sends the ticket to needs-info", () => {
+  const { repo, run } = auditedTwice([PASS, PASS, PASS], [PASS, PASS, AMBIGUOUS]);
+  const json = ok(repo, "reopen", "--run-dir", run.runDir);
+  assert.deepEqual(json.status, { before: "resolved", after: "needs-info" });
+  assert.deepEqual(json.questions, [{ id: "AC3", question: QUESTION }]);
+});
+
+test("HEAD moving between two reviews' records invalidates the whole run", () => {
+  const { repo, run } = auditedTwice([PASS, FAIL, PASS]);
+  git(repo, "commit", "--quiet", "--allow-empty", "-m", "later work");
+  writeReport(run, run.reviews[1], [PASS, FAIL, PASS]);
+  ok(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-002");
+  staleReopen({ repo, run }, /HEAD/);
+});
+
+test("concurrent reopens of one ticket never lose or mix their edits", async () => {
+  const unticked = {
+    AC1: ['- [x] greet("Ada")', '- [ ] greet("Ada")'],
+    AC2: ["- [x] greet with no name", "- [ ] greet with no name"],
+  };
+  for (let round = 0; round < 5; round += 1) {
+    const repo = fixtureRepo();
+    const runs = [audited(repo, [FAIL, PASS, PASS]), audited(repo, [PASS, FAIL, PASS])];
+    const results = await Promise.all(
+      runs.map((run) => cliAsync(repo, "reopen", "--run-dir", run.runDir)),
+    );
+
+    // Whichever ran second found the ticket held, or found it changed.
+    const [won, lost] = results.toSorted((a, b) => a.status - b.status);
+    assert.equal(won.status, 0, JSON.stringify(won.json));
+    assert.equal(lost.status, 3, JSON.stringify(lost.json));
+    assert.match(lost.json.reason, /^(tracker-locked|stale-audit)$/);
+    const expected = edited(
+      RESOLVED,
+      ["**Status:** resolved", "**Status:** ready-for-agent"],
+      unticked[won.json.unticked[0]],
+    );
+    assert.deepEqual(ticketBytes(repo), Buffer.from(expected));
+  }
+});
+
+test("a ticket another process is changing is left to that process", () => {
+  const { repo, run } = auditedWithDefect();
+  const lock = join(repo, ".git", "enhanced-tracker.lock");
+  writeFileSync(lock, "1\n");
+  const result = cli(repo, "reopen", "--run-dir", run.runDir);
+  blockedBy(result, "tracker-locked");
+  assert.deepEqual(result.json.details, [lock]);
+  assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
+  assert.equal(existsSync(lock), true, "another process's lock was removed");
+
+  rmSync(lock);
+  assert.equal(ok(repo, "reopen", "--run-dir", run.runDir).changed, true);
+  assert.equal(existsSync(lock), false, "the lock outlived its write");
+});
+
+test("a refused reopen releases the tracker", () => {
+  const state = auditedWithDefect();
+  git(state.repo, "commit", "--quiet", "--allow-empty", "-m", "later work");
+  staleReopen(state, /HEAD/);
+  assert.equal(existsSync(join(state.repo, ".git", "enhanced-tracker.lock")), false);
+});
+
+test("a rewritten ticket keeps its file mode and leaves nothing beside it", () => {
+  const { repo, run } = auditedWithDefect();
+  chmodSync(join(repo, TICKET), 0o600);
+  ok(repo, "reopen", "--run-dir", run.runDir);
+  assert.equal(statSync(join(repo, TICKET)).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(join(repo, dirname(TICKET))), ["01-greet.md"]);
 });
 
 test("a built bundle reads and reopens a ticket without node_modules", () => {

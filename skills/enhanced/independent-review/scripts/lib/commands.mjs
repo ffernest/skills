@@ -7,6 +7,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
+import { withLock, writeAtomically } from "./files.mjs";
 import {
   cloneSnapshot,
   committedBytes,
@@ -18,31 +19,42 @@ import { Blocked, UsageError } from "./outcome.mjs";
 import { schemaErrors, schemaPath } from "./schema.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
-const REVIEW_ID = "AUDIT-001";
 const SHIPPED_ADAPTERS = fileURLToPath(new URL("../../adapters", import.meta.url));
 
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
-const writeJson = (path, value, options) =>
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, options);
+const jsonText = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const writeJson = (path, value) => writeFileSync(path, jsonText(value));
 
 const newRunId = () =>
   `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${randomBytes(3).toString("hex")}`;
 
 /** Copies a requirements document into the run, so the reviewer reads exactly what was hashed. */
-function pinDocument(repo, targetSha, path, runDir) {
-  const bytes = readFileSync(join(repo, path));
+function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(repo, path))) {
   const copyPath = join(runDir, "requirements", basename(path));
   writeFileSync(copyPath, bytes);
   const matchesTargetSha = committedBytes(repo, targetSha, path)?.equals(bytes) ?? false;
   return { path, sha256: sha256(bytes), matchesTargetSha, copyPath };
 }
 
-export function prepare({ ticket, isolate = false }) {
+const auditId = (number) => `AUDIT-${String(number).padStart(3, "0")}`;
+const requestPathOf = (runDir, reviewId) => join(runDir, `${reviewId}.request.json`);
+
+function reviewerCount(value) {
+  if (!/^[1-9][0-9]?$/.test(value)) {
+    throw new UsageError(`--reviewers is a whole number from 1 to 99, not "${value}"`);
+  }
+  return Number(value);
+}
+
+export function prepare({ ticket, isolate = false, reviewers = "1" }) {
+  const count = reviewerCount(reviewers);
   const repo = repositoryRoot(process.cwd());
   const config = loadConfig(repo);
   const { path: ticketPath, id, featureDir, specPath } = locateTicket(repo, ticket, process.cwd());
-  const criteria = acceptanceCriteria(readFileSync(join(repo, ticketPath), "utf8"));
+  // Read once, so the criteria and the pinned hash describe the same bytes.
+  const ticketBytes = readFileSync(join(repo, ticketPath));
+  const criteria = acceptanceCriteria(ticketBytes.toString("utf8"));
   if (criteria.length === 0) {
     throw new Blocked("no-criteria", `${ticketPath} has no acceptance criteria to audit.`);
   }
@@ -62,19 +74,16 @@ export function prepare({ ticket, isolate = false }) {
   const runId = newRunId();
   const runDir = mkdtempSync(join(tmpdir(), `enhanced-review-${runId}-`));
   mkdirSync(join(runDir, "requirements"));
-  const snapshotPath = join(runDir, "snapshot");
-  cloneSnapshot(repo, targetSha, snapshotPath);
 
-  const request = {
+  // Pinned once, so every reviewer of the run judges the same code and requirements.
+  const pinned = {
     schemaVersion: 1,
     runId,
-    reviewId: REVIEW_ID,
     operation: "acceptance-audit",
     axis: "acceptance",
     branch,
     targetSha,
-    snapshotPath,
-    ticket: pinDocument(repo, targetSha, ticketPath, runDir),
+    ticket: pinDocument(repo, targetSha, ticketPath, runDir, ticketBytes),
     spec: existsSync(join(repo, specPath))
       ? pinDocument(repo, targetSha, specPath, runDir)
       : null,
@@ -85,54 +94,78 @@ export function prepare({ ticket, isolate = false }) {
       requestedModel: config.reviewer.model,
     },
     excludedChanges,
-    reportPath: join(runDir, `${REVIEW_ID}.report.json`),
     reportSchemaPath: schemaPath("audit-report"),
     requestedAt: new Date().toISOString(),
   };
-  const requestPath = join(runDir, `${REVIEW_ID}.request.json`);
-  writeJson(requestPath, request);
+
+  const reviews = Array.from({ length: count }, (_, index) => {
+    const reviewId = auditId(index + 1);
+    // A clone each: what one reviewer writes, no other reviewer sees.
+    const snapshotPath = join(runDir, "snapshots", reviewId);
+    cloneSnapshot(repo, targetSha, snapshotPath);
+    const reportPath = join(runDir, `${reviewId}.report.json`);
+    const requestPath = requestPathOf(runDir, reviewId);
+    writeJson(requestPath, { ...pinned, reviewId, snapshotPath, reportPath });
+    return { reviewId, requestPath, snapshotPath, reportPath };
+  });
   writeJson(join(runDir, "run.json"), {
     repository: repo,
-    requestPath,
+    reviewIds: reviews.map(({ reviewId }) => reviewId),
     reportDir: join(repo, featureDir, "reviews", id, runId),
   });
 
   return {
     runId,
-    reviewId: REVIEW_ID,
     runDir,
-    requestPath,
-    snapshotPath,
-    reportPath: request.reportPath,
-    reportSchemaPath: request.reportSchemaPath,
+    // The first review's own fields, which are all that a run of one needs.
+    ...reviews[0],
+    reviews,
+    reportSchemaPath: pinned.reportSchemaPath,
     branch,
     targetSha,
-    reviewer: request.reviewer,
-    criteria: request.criteria,
-    excludedChanges: request.excludedChanges,
+    reviewer: pinned.reviewer,
+    criteria,
+    excludedChanges,
   };
 }
 
-/** A prepared run: its state, its checked request and where its record goes. */
+/** A prepared run: its repository, its reviews and where their records go. */
 export function openRun(runDir) {
-  const statePath = join(resolve(runDir), "run.json");
+  const directory = resolve(runDir);
+  const statePath = join(directory, "run.json");
   if (!existsSync(statePath)) throw new UsageError(`${runDir} is not a run: it has no run.json`);
-  const state = readJson(statePath);
-  const request = readJson(state.requestPath);
+  return { ...readJson(statePath), runDir: directory };
+}
+
+/** One review of a run: its checked request and where its record goes. */
+export function openReview(run, reviewId) {
+  const requestPath = requestPathOf(run.runDir, reviewId);
+  const request = readJson(requestPath);
   const errors = schemaErrors("audit-request", request);
   if (errors.length > 0) {
     throw new Blocked("request-invalid", "The run's request is damaged. Prepare again.", errors);
   }
-  const reportJson = join(state.reportDir, `${request.reviewId}.json`);
-  return { ...state, request, reportJson };
+  const reportJson = join(run.reportDir, `${reviewId}.json`);
+  return { ...run, requestPath, request, reportJson };
 }
 
-/** A run still waiting for its review. */
-function loadRun(runDir) {
-  const opened = openRun(runDir);
-  if (existsSync(opened.reportJson)) {
-    throw new Blocked("report-exists", `This review is already recorded at ${opened.reportJson}.`);
+function namedReview({ reviewIds }, reviewId) {
+  if (reviewId === undefined && reviewIds.length === 1) return reviewIds[0];
+  if (reviewIds.includes(reviewId)) return reviewId;
+  throw new UsageError(`name a review of this run with --review. It has: ${reviewIds.join(", ")}`);
+}
+
+function requireUnrecorded(reportJson) {
+  if (existsSync(reportJson)) {
+    throw new Blocked("report-exists", `This review is already recorded at ${reportJson}.`);
   }
+}
+
+/** A review still waiting for its report. */
+function loadReview(runDir, reviewId) {
+  const run = openRun(runDir);
+  const opened = openReview(run, namedReview(run, reviewId));
+  requireUnrecorded(opened.reportJson);
   return opened;
 }
 
@@ -155,7 +188,7 @@ export function decisionReader(repository, { spec, targetSha }) {
 }
 
 /** Checks a reply, then writes its record into the feature's reviews area. */
-function writeRecord({ repository, request, reportDir, reportJson }, reply) {
+function writeRecord({ repository, request, runDir, reportDir, reportJson }, reply) {
   const report = acceptReport(request, reply, decisionReader(repository, request));
   const reference = (document) => {
     if (!document) return null;
@@ -188,8 +221,13 @@ function writeRecord({ repository, request, reportDir, reportJson }, reply) {
 
   mkdirSync(reportDir, { recursive: true });
   const reportMarkdown = join(reportDir, `${request.reviewId}.md`);
-  writeJson(reportJson, record, { flag: "wx" });
-  writeFileSync(reportMarkdown, renderMarkdown(record), { flag: "wx" });
+  // The lock sits in the run, so a killed write leaves nothing in the repository.
+  withLock(join(runDir, `${request.reviewId}.lock`), "report-locked", () => {
+    requireUnrecorded(reportJson);
+    writeAtomically(reportMarkdown, renderMarkdown(record));
+    // Last, because the JSON is what says the review is recorded.
+    writeAtomically(reportJson, jsonText(record));
+  });
 
   return {
     reportJson,
@@ -201,8 +239,8 @@ function writeRecord({ repository, request, reportDir, reportJson }, reply) {
   };
 }
 
-export function record({ "run-dir": runDir }) {
-  const loaded = loadRun(runDir);
+export function record({ "run-dir": runDir, review }) {
+  const loaded = loadReview(runDir, review);
   const { request } = loaded;
   requireMode(request, "internal", "Use `run`, so the report comes from the configured adapter.");
   if (!existsSync(request.reportPath)) {
@@ -246,11 +284,11 @@ function runAdapter({ request, requestPath }, adaptersDir) {
   return result.stdout;
 }
 
-export function run({ "run-dir": runDir, "adapters-dir": adaptersDir = SHIPPED_ADAPTERS }) {
-  const loaded = loadRun(runDir);
+export function run({ "run-dir": runDir, review, "adapters-dir": adaptersDir = SHIPPED_ADAPTERS }) {
+  const loaded = loadReview(runDir, review);
   const { request } = loaded;
   requireMode(request, "external-cli", "Dispatch a subagent, then use `record`.");
   const reply = runAdapter(loaded, adaptersDir);
-  writeFileSync(request.reportPath, reply);
+  writeAtomically(request.reportPath, reply);
   return writeRecord(loaded, reply);
 }
