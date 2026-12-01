@@ -1,11 +1,11 @@
 // Runs one program to completion under a time limit. It takes an argument array
 // and uses no shell, so nothing in an argument is ever interpreted.
 import { spawn } from "node:child_process";
+import { onFatalSignal } from "./signals.mjs";
 
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 // How long output may still arrive after the program has exited.
 const DRAIN_MS = 2000;
-const FORWARDED_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"];
 
 /** Kills the program and whatever it started that stayed in its process group. */
 function killGroup(child) {
@@ -30,10 +30,11 @@ export function runProcess([command, ...args], { cwd, timeoutMs }) {
     let child;
     let timer;
     let drain;
+    let stopWatching;
     const finish = (extra = {}) => {
       clearTimeout(timer);
       clearTimeout(drain);
-      for (const name of FORWARDED_SIGNALS) process.removeListener(name, interrupt);
+      stopWatching?.();
       resolve({
         ...result,
         ...extra,
@@ -41,20 +42,14 @@ export function runProcess([command, ...args], { cwd, timeoutMs }) {
         stderr: Buffer.concat(output.stderr).toString("utf8"),
       });
     };
-    // Its own process group no longer hears the terminal, so signals are passed on.
-    const interrupt = (name) => {
-      killGroup(child);
-      for (const each of FORWARDED_SIGNALS) process.removeListener(each, interrupt);
-      process.kill(process.pid, name);
-    };
-
     try {
       child = spawn(command, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       finish({ error });
       return;
     }
-    for (const name of FORWARDED_SIGNALS) process.on(name, interrupt);
+    // Its own process group no longer hears the terminal, so it is killed here.
+    stopWatching = onFatalSignal(() => killGroup(child));
     timer = setTimeout(() => {
       result.timedOut = true;
       killGroup(child);
