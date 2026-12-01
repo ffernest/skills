@@ -30,6 +30,8 @@ You read and run; you change no implementation, make no commit, push nothing and
 
 `UNVERIFIED` is neither a pass nor a defect. A test that could not run leaves the result there unless other evidence shows a defect.
 
+A requirement is **ambiguous** when two reasonable readings of it give this code different results, and the spec, glossary and ADRs settle neither. Mark it `UNVERIFIED`, and put the question that would settle it in `ambiguity`, written for the user to answer: an ambiguity sends the ticket back to them. Every other criterion has `ambiguity: null`, including one that only a missing tool or service kept you from checking.
+
 `supersededBy` cites the decision: `document` (a `.md` file committed at the target SHA, or the spec; neither this ticket nor a review report), `quote` (at least 20 characters copied exactly from it) and `approval` (what shows the user approved it, such as an accepted ADR). Later code that behaves differently is no decision: judge the requirement as written.
 
 ## Findings
