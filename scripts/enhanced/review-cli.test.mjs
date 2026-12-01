@@ -972,6 +972,36 @@ for (const [name, supersededBy, detail] of [
   });
 }
 
+// A requirement changes only in the spec or an ADR. Any other file can say
+// anything, approved by nobody.
+const DROPPED = "Strangers are not greeted any more.";
+
+for (const document of [
+  "README.md",
+  "docs/adr.md",
+  "docs/adr-notes/0001.md",
+  "docs/ADR/0001.md",
+  ".scratch/farewell/spec.md",
+  ".scratch/greeting/issues/02-farewell.md",
+]) {
+  test(`SUPERSEDED citing ${document}, which is no spec or ADR, is rejected`, () => {
+    const repo = fixtureRepo({ files: { [document]: `# Notes\n\n${DROPPED}\n` } });
+    const cited = { document, quote: DROPPED, approval: "trust me" };
+    const { status, json } = audit(repo, superseded(cited));
+    blocked({ status, json }, "report-rules");
+    assert.match(json.details.join("\n"), /neither the audited spec nor an ADR/);
+  });
+}
+
+for (const document of [".agents/adr/1000-greeting.md", "services/web/adr/ui/0002.md"]) {
+  test(`SUPERSEDED may cite the committed ADR ${document}`, () => {
+    const repo = fixtureRepo({ files: { [document]: `# Greeting\n\n${DROPPED}\n` } });
+    const cited = { document, quote: DROPPED, approval: "The ADR is accepted." };
+    const { status, json } = audit(repo, superseded(cited));
+    assert.equal(status, 0, JSON.stringify(json, null, 2));
+  });
+}
+
 test("a decision cited by any other result is rejected", () => {
   rejected(second({ supersededBy: decision }), "report-rules", /only SUPERSEDED/);
 });

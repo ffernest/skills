@@ -146,18 +146,21 @@ function* resultErrors(request, report, criterion, readDocument) {
 
 const squash = (text) => text.replace(/\s+/g, " ").trim();
 
+const ADR_PATH = /(^|\/)adr\/(.*\/)?[^/]+\.md$/;
+
 // Whether a decision was approved is the reviewer's judgement, recorded in
 // `approval`. What can be checked is that the decision exists and says what is
-// quoted, in a document that could carry one.
+// quoted, where requirement-changing decisions are written: the spec or an ADR.
 function* citationErrors(request, { document, quote }, readDocument) {
   if (!isPlainPath(document)) {
     yield `${document} is not a plain repository-relative path`;
-  } else if (!document.endsWith(".md")) {
-    yield `${document} is not a .md decision document. Code cannot supersede a requirement.`;
   } else if (REVIEWS_AREA.test(document)) {
     yield `${document} is a review report, which approves nothing`;
   } else if (document === request.ticket.path) {
     yield "the audited ticket cannot supersede itself";
+  } else if (document !== request.spec?.path && !ADR_PATH.test(document)) {
+    yield `${document} is neither the audited spec nor an ADR (a .md file under an adr/ ` +
+      "directory). Nothing else can supersede a requirement.";
   } else {
     const text = readDocument(document);
     if (text === null) yield `${document} is not committed at the target SHA`;
