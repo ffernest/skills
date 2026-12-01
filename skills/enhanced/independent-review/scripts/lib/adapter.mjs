@@ -9,8 +9,10 @@ import { PARSERS } from "./parsers.mjs";
 import { runProcess } from "./process.mjs";
 import { schemaErrors } from "./schema.mjs";
 
-// The sibling skill that tells any reviewer how to audit.
-const AUDIT_SKILL = fileURLToPath(new URL("../../../acceptance-audit/SKILL.md", import.meta.url));
+/** How any reviewer is to audit. The request carries this path too. */
+export const AUDIT_INSTRUCTIONS = fileURLToPath(
+  new URL("../../audit-instructions.md", import.meta.url),
+);
 
 const unavailable = (id, details) =>
   new Blocked("reviewer-unavailable", `The ${id} reviewer adapter cannot run.`, details);
@@ -57,10 +59,10 @@ export function assertFullModelId({ id, modelPattern }, model) {
 }
 
 function auditInstructions({ id }) {
-  if (!existsSync(AUDIT_SKILL)) {
-    throw unavailable(id, [`the acceptance-audit skill is not installed at ${AUDIT_SKILL}`]);
+  if (!existsSync(AUDIT_INSTRUCTIONS)) {
+    throw unavailable(id, [`the audit instructions are not installed at ${AUDIT_INSTRUCTIONS}`]);
   }
-  return readFileSync(AUDIT_SKILL, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  return readFileSync(AUDIT_INSTRUCTIONS, "utf8").trim();
 }
 
 /** The report schema as one argument, without the dialect URI that claude rejects. */

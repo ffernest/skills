@@ -12,7 +12,13 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertAuthorized, assertFullModelId, invokeAdapter, loadAdapter } from "./adapter.mjs";
+import {
+  AUDIT_INSTRUCTIONS,
+  assertAuthorized,
+  assertFullModelId,
+  invokeAdapter,
+  loadAdapter,
+} from "./adapter.mjs";
 import { attemptLog } from "./attempts.mjs";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
@@ -123,6 +129,7 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
       requestedModel: config.reviewer.model,
     },
     excludedChanges,
+    instructionsPath: AUDIT_INSTRUCTIONS,
     reportSchemaPath: schemaPath("audit-report"),
     requestedAt: new Date().toISOString(),
   };
