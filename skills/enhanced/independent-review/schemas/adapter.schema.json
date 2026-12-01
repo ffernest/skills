@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "External reviewer adapter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["argv"],
+  "properties": {
+    "argv": { "type": "array", "items": { "type": "string" } }
+  }
+}

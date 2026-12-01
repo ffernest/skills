@@ -1,10 +1,19 @@
 // One function per subcommand. Each returns the JSON the CLI prints on success.
-import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { invokeAdapter, loadAdapter } from "./adapter.mjs";
+import { attemptLog } from "./attempts.mjs";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
@@ -15,10 +24,12 @@ import {
   repositoryRoot,
   uncommittedPaths,
 } from "./git.mjs";
+import { assertUntouched, takeBaseline } from "./integrity.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
 import { schemaErrors, schemaPath } from "./schema.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
+const DEFAULT_TIMEOUT_SECONDS = 600;
 const SHIPPED_ADAPTERS = fileURLToPath(new URL("../../adapters", import.meta.url));
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -39,6 +50,9 @@ function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(re
 
 const auditId = (number) => `AUDIT-${String(number).padStart(3, "0")}`;
 const requestPathOf = (runDir, reviewId) => join(runDir, `${reviewId}.request.json`);
+
+/** The hash of the record the CLI wrote, kept in the run, outside the repository. */
+export const receiptPath = (runDir, reviewId) => join(runDir, `${reviewId}.record.sha256`);
 
 function reviewerCount(value) {
   if (!/^[1-9][0-9]?$/.test(value)) {
@@ -101,18 +115,23 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
   const reviews = Array.from({ length: count }, (_, index) => {
     const reviewId = auditId(index + 1);
     // A clone each: what one reviewer writes, no other reviewer sees.
-    const snapshotPath = join(runDir, "snapshots", reviewId);
+    const snapshotPath = join(runDir, `snapshot-${reviewId}`);
     cloneSnapshot(repo, targetSha, snapshotPath);
     const reportPath = join(runDir, `${reviewId}.report.json`);
     const requestPath = requestPathOf(runDir, reviewId);
     writeJson(requestPath, { ...pinned, reviewId, snapshotPath, reportPath });
     return { reviewId, requestPath, snapshotPath, reportPath };
   });
-  writeJson(join(runDir, "run.json"), {
+  const state = {
     repository: repo,
     reviewIds: reviews.map(({ reviewId }) => reviewId),
     reportDir: join(repo, featureDir, "reviews", id, runId),
-  });
+    timeoutSeconds: config.reviewer.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
+  };
+  writeJson(join(runDir, "run.json"), state);
+  for (const { requestPath } of reviews) {
+    takeBaseline(runDir, { ...state, requestPath }, readJson(requestPath));
+  }
 
   return {
     runId,
@@ -161,12 +180,20 @@ function requireUnrecorded(reportJson) {
   }
 }
 
-/** A review still waiting for its report. */
-function loadReview(runDir, reviewId) {
+/**
+ * Runs `work` on a review still waiting for its report. The review is locked for
+ * as long as that takes, so no other command can attempt or record it meanwhile.
+ */
+function withPendingReview(runDir, reviewId, work) {
   const run = openRun(runDir);
-  const opened = openReview(run, namedReview(run, reviewId));
-  requireUnrecorded(opened.reportJson);
-  return opened;
+  const id = namedReview(run, reviewId);
+  // The lock sits in the run, so a killed command leaves nothing in the repository.
+  return withLock(join(run.runDir, `${id}.lock`), "report-locked", () => {
+    const opened = openReview(run, id);
+    requireUnrecorded(opened.reportJson);
+    const untouched = () => assertUntouched(run.runDir, opened, opened.request);
+    return work({ ...opened, untouched, attempts: attemptLog(run.runDir, id) });
+  });
 }
 
 function requireMode({ reviewer }, mode, instead) {
@@ -188,7 +215,8 @@ export function decisionReader(repository, { spec, targetSha }) {
 }
 
 /** Checks a reply, then writes its record into the feature's reviews area. */
-function writeRecord({ repository, request, runDir, reportDir, reportJson }, reply) {
+function writeRecord(review, reply) {
+  const { repository, request, runDir, reportDir, reportJson, attempts } = review;
   const report = acceptReport(request, reply, decisionReader(repository, request));
   const reference = (document) => {
     if (!document) return null;
@@ -213,6 +241,7 @@ function writeRecord({ repository, request, runDir, reportDir, reportJson }, rep
       // Only server-side evidence from a host could upgrade this.
       modelEvidence: "requested-unverified",
     },
+    ...attempts.current(),
     requestedAt: request.requestedAt,
     recordedAt: new Date().toISOString(),
     verificationBlocked: unverifiedIds(report.criteria),
@@ -221,13 +250,11 @@ function writeRecord({ repository, request, runDir, reportDir, reportJson }, rep
 
   mkdirSync(reportDir, { recursive: true });
   const reportMarkdown = join(reportDir, `${request.reviewId}.md`);
-  // The lock sits in the run, so a killed write leaves nothing in the repository.
-  withLock(join(runDir, `${request.reviewId}.lock`), "report-locked", () => {
-    requireUnrecorded(reportJson);
-    writeAtomically(reportMarkdown, renderMarkdown(record));
-    // Last, because the JSON is what says the review is recorded.
-    writeAtomically(reportJson, jsonText(record));
-  });
+  const text = jsonText(record);
+  writeAtomically(reportMarkdown, renderMarkdown(record));
+  writeAtomically(receiptPath(runDir, request.reviewId), sha256(text));
+  // Last, because the JSON is what says the review is recorded.
+  writeAtomically(reportJson, text);
 
   return {
     reportJson,
@@ -239,56 +266,73 @@ function writeRecord({ repository, request, runDir, reportDir, reportJson }, rep
   };
 }
 
-export function record({ "run-dir": runDir, review }) {
-  const loaded = loadReview(runDir, review);
-  const { request } = loaded;
-  requireMode(request, "internal", "Use `run`, so the report comes from the configured adapter.");
-  if (!existsSync(request.reportPath)) {
-    throw new Blocked("report-missing", `The reviewer wrote no report at ${request.reportPath}.`);
+/** The report a subagent left, recorded if it is accepted. */
+function takeReport(loaded) {
+  const { reportPath } = loaded.request;
+  loaded.untouched();
+  if (!existsSync(reportPath)) {
+    throw new Blocked("report-missing", `The reviewer wrote no report at ${reportPath}.`);
   }
-  return writeRecord(loaded, readFileSync(request.reportPath, "utf8"));
+  return writeRecord(loaded, readFileSync(reportPath, "utf8"));
 }
 
-/** The reply of the configured adapter, run as a process. */
-function runAdapter({ request, requestPath }, adaptersDir) {
-  const { adapter, requestedModel } = request.reviewer;
-  const unavailable = (detail) =>
-    new Blocked("reviewer-unavailable", `The ${adapter} reviewer adapter cannot run.`, [detail]);
+// The CLI cannot start a native subagent, so each call here counts one attempt.
+export function record({ "run-dir": runDir, review }) {
+  return withPendingReview(runDir, review, async (loaded) => {
+    const { request, attempts } = loaded;
+    requireMode(request, "internal", "Use `run`, so the report comes from the configured adapter.");
+    attempts.assertOpen();
+    const { attempt } = attempts.current();
+    try {
+      return await attempts.attempt(() => takeReport(loaded));
+    } catch (error) {
+      // Moved aside, so the next attempt cannot be answered by this report.
+      if (error.attemptsLeft > 0 && existsSync(request.reportPath)) {
+        renameSync(request.reportPath, `${request.reportPath}.rejected-${attempt}`);
+      }
+      throw error;
+    }
+  });
+}
 
-  const definitionPath = join(resolve(adaptersDir), `${adapter}.json`);
-  if (!existsSync(definitionPath)) throw unavailable(`there is no ${definitionPath}`);
-  const { argv } = readJson(definitionPath);
-
+/** One run of the configured adapter, recorded if its report is accepted. */
+async function askAdapter(loaded, adaptersDir) {
+  const { request } = loaded;
+  const adapter = loadAdapter(adaptersDir, request.reviewer.adapter);
   const values = {
-    request: requestPath,
-    model: requestedModel,
+    request: loaded.requestPath,
+    model: request.reviewer.requestedModel,
     snapshot: request.snapshotPath,
     schema: request.reportSchemaPath,
   };
-  // An argument array and no shell, so nothing in a value is ever interpreted.
-  const [command, ...args] = argv.map((arg) =>
-    arg.replace(/\{(request|model|snapshot|schema)\}/g, (_, key) => values[key]),
-  );
-  const result = spawnSync(command, args, {
-    cwd: request.snapshotPath,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (result.error?.code === "ENOENT") throw unavailable(`${command} was not found`);
-  if (result.error || result.status !== 0) {
-    // The adapter's own output is left out: it could carry credentials.
-    throw new Blocked("reviewer-failed", `The ${adapter} reviewer adapter did not finish.`, [
-      result.error?.message ?? `exit status ${result.status ?? result.signal}`,
-    ]);
+  loaded.untouched();
+  let reply;
+  try {
+    reply = await invokeAdapter(adapter, values, {
+      cwd: request.snapshotPath,
+      timeoutSeconds: loaded.timeoutSeconds,
+    });
+  } finally {
+    // However the reviewer ended: a change outranks any other failure of its.
+    loaded.untouched();
   }
-  return result.stdout;
+  // A link the reviewer left at this path is removed, never written through.
+  rmSync(request.reportPath, { recursive: true, force: true });
+  writeFileSync(request.reportPath, reply, { flag: "wx" });
+  return writeRecord(loaded, reply);
 }
 
 export function run({ "run-dir": runDir, review, "adapters-dir": adaptersDir = SHIPPED_ADAPTERS }) {
-  const loaded = loadReview(runDir, review);
-  const { request } = loaded;
-  requireMode(request, "external-cli", "Dispatch a subagent, then use `record`.");
-  const reply = runAdapter(loaded, adaptersDir);
-  writeAtomically(request.reportPath, reply);
-  return writeRecord(loaded, reply);
+  return withPendingReview(runDir, review, async (loaded) => {
+    requireMode(loaded.request, "external-cli", "Dispatch a subagent, then use `record`.");
+    loaded.attempts.assertOpen();
+    for (;;) {
+      try {
+        return await loaded.attempts.attempt(() => askAdapter(loaded, adaptersDir));
+      } catch (error) {
+        // Only a transient refusal leaves attempts to spend.
+        if (!(error.attemptsLeft > 0)) throw error;
+      }
+    }
+  });
 }

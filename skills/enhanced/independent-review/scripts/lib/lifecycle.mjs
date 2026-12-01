@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acceptReport, unverifiedIds } from "./audit-report.mjs";
-import { decisionReader, openReview, openRun, sha256 } from "./commands.mjs";
+import { decisionReader, openReview, openRun, receiptPath, sha256 } from "./commands.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
@@ -25,12 +25,27 @@ export function ticketStatus({ ticket }) {
 }
 
 /** A review's recorded report, checked again before it may change anything. */
-function recordedReport({ repository, request, reportJson }) {
+function recordedReport({ repository, request, runDir, reportJson }) {
   if (!existsSync(reportJson)) {
     throw new Blocked("report-missing", `No audit is recorded at ${reportJson}.`);
   }
-  const { report } = JSON.parse(readFileSync(reportJson, "utf8"));
-  return acceptReport(request, JSON.stringify(report), decisionReader(repository, request));
+  const text = readFileSync(reportJson, "utf8");
+  const { report } = JSON.parse(text);
+  const accepted = acceptReport(
+    request,
+    JSON.stringify(report),
+    decisionReader(repository, request),
+  );
+  // The reviews area is open to anything that can write the repository, so only
+  // the very bytes `run` or `record` wrote count.
+  const receipt = receiptPath(runDir, request.reviewId);
+  if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== sha256(text)) {
+    throw new Blocked(
+      "record-untrusted",
+      `${reportJson} is not the record this run wrote, so it changes nothing. Audit again.`,
+    );
+  }
+  return accepted;
 }
 
 const distinct = (values) => [...new Set(values)];
@@ -96,7 +111,7 @@ function requireFresh(repository, request, { specPath }, ticketSource) {
 /**
  * The only way a ticket is written. `change` turns its text into the new text.
  * One ticket write happens at a time in a working tree, and under that lock the
- * pins of every request are checked immediately before the write. Returns
+ * pins of every request are checked immediately before the write. Resolves with
  * whether the ticket changed.
  */
 function changeTicket(repository, requests, ticket, change) {
@@ -111,7 +126,7 @@ function changeTicket(repository, requests, ticket, change) {
   });
 }
 
-export function reopen({ "run-dir": runDir }) {
+export async function reopen({ "run-dir": runDir }) {
   const run = openRun(runDir);
   // All of a run's reviews are applied together, so none is left to act later.
   const reviews = run.reviewIds.map((reviewId) => openReview(run, reviewId));
@@ -122,7 +137,7 @@ export function reopen({ "run-dir": runDir }) {
   const ticket = locateTicket(repository, requests[0].ticket.path, repository);
 
   let applied;
-  const changed = changeTicket(repository, requests, ticket, (source) => {
+  const changed = await changeTicket(repository, requests, ticket, (source) => {
     const before = statusLine(source).status;
     const { after, failed, questions } = decide(before, criteria);
     const unticked = criteriaItems(source)

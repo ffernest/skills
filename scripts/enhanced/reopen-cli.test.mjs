@@ -650,12 +650,50 @@ test("one reviewer's ambiguity sends the ticket to needs-info", () => {
   assert.deepEqual(json.questions, [{ id: "AC3", question: QUESTION }]);
 });
 
-test("HEAD moving between two reviews' records invalidates the whole run", () => {
+test("HEAD moving between two reviews' records leaves the run unable to reopen", () => {
   const { repo, run } = auditedTwice([PASS, FAIL, PASS]);
   git(repo, "commit", "--quiet", "--allow-empty", "-m", "later work");
   writeReport(run, run.reviews[1], [PASS, FAIL, PASS]);
-  ok(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-002");
-  staleReopen({ repo, run }, /HEAD/);
+  blockedBy(cli(repo, "record", "--run-dir", run.runDir, "--review", "AUDIT-002"), "source-changed");
+  blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "report-missing");
+  assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
+});
+
+// A record is a file in the repository, so anything that can write there could
+// put one where `reopen` looks.
+for (const [name, forge] of [
+  [
+    "was rewritten after the CLI wrote it",
+    (run) => {
+      const record = JSON.parse(readFileSync(run.reportJson, "utf8"));
+      record.recordedAt = "2000-01-01T00:00:00.000Z";
+      writeFileSync(run.reportJson, JSON.stringify(record));
+    },
+  ],
+  ["has no receipt in its run", (run) => rmSync(join(run.runDir, "AUDIT-001.record.sha256"))],
+]) {
+  test(`a record that ${name} changes nothing`, () => {
+    const repo = fixtureRepo();
+    const run = audited(repo, [PASS, FAIL, PASS]);
+    forge(run);
+    blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "record-untrusted");
+    assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
+  });
+}
+
+test("a record one reviewer plants for another changes nothing", () => {
+  const { repo, run } = auditedTwice([PASS, PASS, PASS]);
+  const [first, second] = run.reviews;
+  const reviews = join(repo, ".scratch/greeting/reviews/01-greet", run.runId);
+  const record = JSON.parse(readFileSync(join(reviews, `${first.reviewId}.json`), "utf8"));
+  // A well-formed record for AUDIT-002, which no `record` ever wrote.
+  writeReport(run, second, [FAIL, PASS, PASS]);
+  record.reviewId = second.reviewId;
+  record.report = JSON.parse(readFileSync(second.reportPath, "utf8"));
+  writeFileSync(join(reviews, `${second.reviewId}.json`), JSON.stringify(record));
+
+  blockedBy(cli(repo, "reopen", "--run-dir", run.runDir), "record-untrusted");
+  assert.deepEqual(ticketBytes(repo), Buffer.from(RESOLVED));
 });
 
 test("concurrent reopens of one ticket never lose or mix their edits", async () => {

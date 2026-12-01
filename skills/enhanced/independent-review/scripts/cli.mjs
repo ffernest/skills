@@ -11,11 +11,13 @@
 //       are. When a run has several reviews, `run` and `record` also take
 //       --review <reviewId>.
 //   run --run-dir <dir> [--review <reviewId>] [--adapters-dir <dir>]
-//       external-cli mode: runs the configured adapter and records its report.
+//       external-cli mode: runs the configured adapter under its time limit and
+//       records its report, retrying what another attempt might fix.
 //       --adapters-dir exists for tests.
 //   record --run-dir <dir> [--review <reviewId>]
 //       internal mode: records the report a subagent wrote to the request's
-//       reportPath.
+//       reportPath. Each call is one attempt, and a refused report is moved
+//       aside.
 //   ticket-status --ticket <path>
 //       Reads the ticket's status line, plain or bold, and its criteria with
 //       their checkboxes. Changes nothing.
@@ -29,8 +31,14 @@
 //       ticket and the spec are still as the audit pinned them. If any moved,
 //       it blocks as stale-audit and changes nothing.
 //
-// Reports and tickets are replaced atomically, each under a lock file. A held
-// lock blocks the command at once, as report-locked or tracker-locked.
+// Reports and tickets are replaced atomically. `run` and `record` lock their
+// review for as long as they last, and `reopen` locks the tracker while it
+// writes. A held lock blocks a command at once, as report-locked or
+// tracker-locked.
+//
+// Each review has three attempts (lib/attempts.mjs). No report is accepted once
+// its snapshot, the repository or the requirements have changed since prepare
+// (lib/integrity.mjs).
 //
 // Every command prints one JSON object on stdout. Exit codes:
 //   0  done                       {"ok": true, ...}
@@ -38,6 +46,8 @@
 //   2  wrong command line         {"ok": false, "reason": "usage", "message"}
 //   3  BLOCKED, do not work round {"ok": false, "outcome": "BLOCKED",
 //                                  "reason", "message", "details"}
+//      A refusal of an attempt adds "attempts", the {reason, details} of each
+//      one so far, and "attemptsLeft". When that is 0 the review is closed.
 import { parseArgs } from "node:util";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
@@ -85,11 +95,12 @@ function finish(code, body) {
 
 try {
   const { handler, values } = parse(process.argv.slice(2));
-  finish(EXIT.ok, { ok: true, ...handler(values) });
+  finish(EXIT.ok, { ok: true, ...(await handler(values)) });
 } catch (error) {
   if (error instanceof Blocked) {
-    const { reason, message, details } = error;
-    finish(EXIT.blocked, { ok: false, outcome: "BLOCKED", reason, message, details });
+    const { reason, message, details, attempts, attemptsLeft } = error;
+    const refusal = { reason, message, details, attempts, attemptsLeft };
+    finish(EXIT.blocked, { ok: false, outcome: "BLOCKED", ...refusal });
   } else if (error instanceof UsageError) {
     finish(EXIT.usage, { ok: false, reason: "usage", message: error.message });
   } else {

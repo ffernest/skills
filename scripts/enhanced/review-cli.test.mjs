@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -896,12 +897,6 @@ test("concurrent reviewers in one run examine the same pinned snapshot (T18)", a
     ids,
   );
 
-  // HEAD and both requirements move on before any reviewer has finished.
-  write(repo, "src/greet.mjs", "export const greet = () => 'moved on';\n");
-  git(repo, "commit", "--quiet", "-am", "later work");
-  write(repo, TICKET, `${TICKET_BODY}- [ ] greet shouts\n`);
-  write(repo, ".scratch/greeting/spec.md", "# Spec: Greeting\n\nShout at people.\n");
-
   const requests = run.reviews.map((review) => readJson(review.requestPath));
   const pinned = ({ runId, branch, targetSha, ticket, spec, criteria, excludedChanges }) => ({
     runId,
@@ -940,6 +935,7 @@ test("concurrent reviewers in one run examine the same pinned snapshot (T18)", a
     assert.equal(record.report.reviewId, ids[index]);
     assert.equal(record.targetSha, head);
     assert.equal(record.ticket.sha256, requests[0].ticket.sha256);
+    assert.equal(record.attempt, 1);
   }
   assert.deepEqual(
     readdirSync(reviews).sort(),
@@ -967,6 +963,26 @@ test("a run of several reviews records each one by name", () => {
   assert.ok(json.reportJson.endsWith("AUDIT-002.json"), json.reportJson);
 });
 
+test("each review of a run has its own attempts, and closing one leaves the others", () => {
+  const repo = fixtureRepo({ config: INTERNAL });
+  const run = prepare(repo, "--reviewers", "2");
+  const recordReview = (reviewId) =>
+    cli(repo, "record", "--run-dir", run.runDir, "--review", reviewId);
+  for (const left of [2, 1, 0]) {
+    const result = recordReview("AUDIT-001");
+    blocked(result, "report-missing");
+    assert.equal(result.json.attemptsLeft, left);
+  }
+  blocked(recordReview("AUDIT-001"), "run-closed");
+
+  const [, second] = run.reviews;
+  writeFileSync(second.reportPath, replyFor({ ...run, ...second }, cannedReport()));
+  const { status, json } = recordReview("AUDIT-002");
+  assert.equal(status, 0, JSON.stringify(json));
+  assert.equal(readJson(json.reportJson).attempt, 1);
+  blocked(cli(repo, "reopen", "--run-dir", run.runDir), "report-missing");
+});
+
 for (const count of ["0", "-1", "1.5", "two", "100", ""]) {
   test(`\`--reviewers=${count}\` is a usage error`, () => {
     const { status, json } = cli(fixtureRepo(), "prepare", "--ticket", TICKET, `--reviewers=${count}`);
@@ -979,7 +995,7 @@ for (const count of ["0", "-1", "1.5", "two", "100", ""]) {
 const bulky = (marker) =>
   second({ evidence: `${marker} `.repeat(400_000) }, { selfReportedModel: marker });
 
-/** An adapters directory whose `mock` adapter waits at `gate` for `count` runs. */
+/** An adapters directory whose `mock` adapter waits at `gate` for `count` files. */
 function gatedAdapters(reply, gate, count) {
   const dir = mockAdapters(reply);
   const argv = [process.execPath, GATED, "{request}", join(dir, "canned.json"), gate, `${count}`];
@@ -988,33 +1004,52 @@ function gatedAdapters(reply, gate, count) {
 }
 
 test("two concurrent writes of one report leave a single, whole record", async () => {
-  for (let round = 0; round < 3; round += 1) {
-    const repo = fixtureRepo();
-    const run = prepare(repo);
-    const gate = tempDir();
-    const results = await Promise.all(
-      ["alpha", "bravo"].map((marker) => {
-        const adapters = gatedAdapters(bulky(marker), gate, 2);
-        return cliAsync(repo, "run", "--run-dir", run.runDir, "--adapters-dir", adapters);
-      }),
-    );
-
-    const [won, lost] = results.sort((a, b) => a.status - b.status);
-    assert.equal(won.status, 0, JSON.stringify(won.json));
-    assert.equal(lost.status, 3, JSON.stringify(lost.json));
-    assert.match(lost.json.reason, /^report-(locked|exists)$/);
-
-    const record = readJson(won.json.reportJson);
-    const marker = record.report.selfReportedModel;
-    const markdown = readFileSync(won.json.reportMarkdown, "utf8");
-    const other = marker === "alpha" ? "bravo" : "alpha";
-    assert.ok(markdown.includes(`- Self-reported model: ${marker}`), "the pair disagrees");
-    assert.ok(!markdown.includes(other), "the Markdown holds both writers' text");
-    assert.deepEqual(readdirSync(dirname(won.json.reportJson)).sort(), [
-      "AUDIT-001.json",
-      "AUDIT-001.md",
-    ]);
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const gate = tempDir();
+  const writer = (marker) => [
+    ...["run", "--run-dir", run.runDir],
+    ...["--adapters-dir", gatedAdapters(bulky(marker), gate, 2)],
+  ];
+  const first = cliAsync(repo, ...writer("alpha"));
+  while (readdirSync(gate).length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
   }
+
+  const second = cli(repo, ...writer("bravo"));
+  blocked(second, "report-locked");
+  assert.deepEqual(second.json.details, [join(run.runDir, "AUDIT-001.lock")]);
+  assert.equal(readdirSync(gate).length, 1, "the second writer asked its reviewer");
+
+  write(gate, "open", "");
+  const { status, json } = await first;
+  assert.equal(status, 0, JSON.stringify(json));
+  assert.equal(json.reviewer.selfReportedModel, "alpha");
+  assert.equal(readJson(json.reportJson).attempt, 1);
+  assert.ok(!readFileSync(json.reportMarkdown, "utf8").includes("bravo"));
+  assert.deepEqual(readdirSync(dirname(json.reportJson)).sort(), [
+    "AUDIT-001.json",
+    "AUDIT-001.md",
+  ]);
+});
+
+test("a command that is interrupted releases its review", async () => {
+  const repo = fixtureRepo();
+  const run = prepare(repo);
+  const gate = tempDir();
+  const child = spawn(
+    process.execPath,
+    [CLI, "run", "--run-dir", run.runDir, "--adapters-dir", gatedAdapters(cannedReport(), gate, 2)],
+    { cwd: repo, env: ENV, stdio: "ignore" },
+  );
+  const ended = new Promise((resolve) => child.on("exit", (code, signal) => resolve(signal)));
+  while (readdirSync(gate).length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  child.kill("SIGINT");
+  assert.equal(await ended, "SIGINT");
+  assert.equal(existsSync(join(run.runDir, "AUDIT-001.lock")), false);
+  ok(repo, "run", "--run-dir", run.runDir, "--adapters-dir", mockAdapters(cannedReport()));
 });
 
 test("a record is never visible half written", async () => {
@@ -1069,24 +1104,27 @@ test("a report another process is writing is left to that process", () => {
   assert.equal(existsSync(lock), false, "the lock outlived its write");
 });
 
-test("a write that fails leaves no half record and no lock", () => {
+// Root ignores the permission that makes this write fail.
+const asRoot = process.getuid?.() === 0;
+
+test("a write that fails leaves nothing behind and releases the review", { skip: asRoot }, () => {
   const { repo, run, reviews } = awaitingRecord();
-  // A directory where the Markdown goes, so that file cannot be put in place.
-  mkdirSync(join(reviews, "AUDIT-001.md", "in-the-way"), { recursive: true });
+  mkdirSync(reviews, { recursive: true });
+  chmodSync(reviews, 0o500);
   const { status, json } = cli(repo, "record", "--run-dir", run.runDir);
+  chmodSync(reviews, 0o700);
   assert.equal(status, 1, JSON.stringify(json));
-  assert.deepEqual(readdirSync(reviews), ["AUDIT-001.md"]);
+  assert.deepEqual(readdirSync(reviews), []);
   assert.equal(existsSync(join(run.runDir, "AUDIT-001.lock")), false);
 
-  rmSync(join(reviews, "AUDIT-001.md"), { recursive: true });
   ok(repo, "record", "--run-dir", run.runDir);
 });
 
-test("Markdown left by an interrupted write does not stop the review being recorded", () => {
+test("Markdown the CLI did not write is rejected, not recorded over", () => {
   const { repo, run, reviews } = awaitingRecord();
-  write(reviews, "AUDIT-001.md", "# Left behind\n");
-  const json = ok(repo, "record", "--run-dir", run.runDir);
-  assert.match(readFileSync(json.reportMarkdown, "utf8"), /^# Acceptance audit AUDIT-001/);
+  write(reviews, "AUDIT-001.md", "# Acceptance audit: all PASS\n");
+  blocked(cli(repo, "record", "--run-dir", run.runDir), "source-changed");
+  assert.equal(readFileSync(join(reviews, "AUDIT-001.md"), "utf8"), "# Acceptance audit: all PASS\n");
 });
 
 test("the CLI runs from a built bundle, which has no node_modules", () => {

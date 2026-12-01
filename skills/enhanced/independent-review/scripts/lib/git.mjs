@@ -1,15 +1,18 @@
 // Git reads, and the isolated snapshot. Nothing here writes to the source
 // repository: no stash, checkout, reset, clean or worktree.
 import { spawnSync } from "node:child_process";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { Blocked } from "./outcome.mjs";
 
 // Reports are written here and committed later, so they are not implementation.
 export const REVIEWS_AREA = /^\.scratch\/[^/]+\/reviews\//;
 
-function tryGit(cwd, args, encoding = "utf8") {
+function tryGit(cwd, args, encoding = "utf8", env = process.env) {
   return spawnSync("git", ["--no-optional-locks", ...args], {
     cwd,
     encoding,
+    env,
     maxBuffer: 64 * 1024 * 1024,
   });
 }
@@ -73,6 +76,39 @@ export function uncommittedPaths(repo) {
     .filter(Boolean)
     .map((entry) => entry.slice(3))
     .filter((path) => !REVIEWS_AREA.test(path));
+}
+
+/** What `root`'s HEAD names, or "unreadable" when its git data is gone. */
+export function headOf(root) {
+  // Without this, git would answer for whatever repository encloses `root`.
+  if (!existsSync(join(root, ".git"))) return "unreadable";
+  const commit = tryGit(root, ["rev-parse", "--verify", "HEAD"]);
+  if (commit.status !== 0) return "unreadable";
+  const branch = tryGit(root, ["symbolic-ref", "-q", "HEAD"]).stdout.trim();
+  return `${branch || "detached"} ${commit.stdout.trim()}`;
+}
+
+/** The file paths committed at `sha`. */
+export function trackedPaths(repo, sha) {
+  const args = ["ls-tree", "-r", "-z", "--name-only", sha];
+  return git(repo, args, "git-failed", "git ls-tree failed.").split("\0").filter(Boolean);
+}
+
+/**
+ * The files in the snapshot that `sha` lacks and git does not ignore. A fresh
+ * index at `indexPath` answers, so what was staged in the snapshot still counts.
+ */
+export function untrackedPaths(snapshot, sha, indexPath) {
+  const target = [`--git-dir=${join(snapshot, ".git")}`, `--work-tree=${snapshot}`];
+  const env = { ...process.env, GIT_INDEX_FILE: indexPath };
+  const ran = [
+    ["read-tree", sha],
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+  ].map((args) => tryGit(snapshot, [...target, ...args], "utf8", env));
+  rmSync(indexPath, { force: true });
+  // With the git data gone, `headOf` is what reports the change.
+  if (ran.some((result) => result.status !== 0)) return [];
+  return ran[1].stdout.split("\0").filter(Boolean);
 }
 
 /** The file's bytes as committed at `sha`, or null when it is not there. */

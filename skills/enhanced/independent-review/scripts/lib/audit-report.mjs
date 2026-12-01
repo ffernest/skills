@@ -168,6 +168,7 @@ export function renderMarkdown(record) {
     `- Requested model: ${inline(reviewer.requestedModel)}`,
     `- Self-reported model: ${reviewer.selfReportedModel ? inline(reviewer.selfReportedModel) : "none"}`,
     `- Model evidence: ${reviewer.modelEvidence}`,
+    `- Reviewer attempt: ${record.attempt} (discarded: ${record.discardedAttempts.join(", ") || "none"})`,
     `- Requested at: ${record.requestedAt}`,
     `- Recorded at: ${record.recordedAt}`,
     ...list("Uncommitted changes left out of the audit", record.excludedChanges),
