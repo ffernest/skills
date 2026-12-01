@@ -428,8 +428,9 @@ test("a configured external reviewer that fails is never replaced by another (T2
   assert.equal(read(repo, TICKET), ticket);
 });
 
-test("the shipped skill has no adapter yet, so an external run is BLOCKED (T27)", () => {
-  const repo = fixtureRepo({ config: external({ adapter: "not-shipped" }) });
+test("an adapter the skill does not ship is BLOCKED (T27)", () => {
+  const config = { ...external({ adapter: "not-shipped" }), authorizedAdapters: ["not-shipped"] };
+  const repo = fixtureRepo({ config });
   const run = prepare(repo);
   blocked(cli(repo, "run", "--run-dir", run.runDir), "reviewer-unavailable");
 });

@@ -153,6 +153,9 @@ const documentLine = ({ path, sha256, matchesTargetSha }) =>
 
 const location = ({ path, line }) => (line === null ? path : `${path}:${line}`);
 
+const servedLine = (model) =>
+  model ? `${inline(model)} (from the host's usage data)` : "not reported by the host";
+
 export function renderMarkdown(record) {
   const { reviewer, report } = record;
   const counts = countResults(report.criteria);
@@ -167,6 +170,7 @@ export function renderMarkdown(record) {
     `- Reviewer: ${reviewer.mode}${reviewer.adapter ? ` (${reviewer.adapter})` : ""}`,
     `- Requested model: ${inline(reviewer.requestedModel)}`,
     `- Self-reported model: ${reviewer.selfReportedModel ? inline(reviewer.selfReportedModel) : "none"}`,
+    `- Served model: ${servedLine(reviewer.servedModel)}`,
     `- Model evidence: ${reviewer.modelEvidence}`,
     `- Reviewer attempt: ${record.attempt} (discarded: ${record.discardedAttempts.join(", ") || "none"})`,
     `- Requested at: ${record.requestedAt}`,

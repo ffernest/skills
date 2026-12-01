@@ -22,7 +22,7 @@ An audit **writes reports only**. In `audit` mode every ticket file stays byte f
 3. **Reopen**, in `reopen` mode only: call the Skill tool with `ticket-lifecycle`, and follow it to reopen the ticket from that run.
 4. **Report** from the record at `reportJson`, covering:
    - the paths of both report files, left uncommitted for the user
-   - branch, target SHA, requested model and `modelEvidence`
+   - branch, target SHA, requested model, `servedModel` when there is one, and `modelEvidence`
    - every criterion with its result, and the evidence behind each `FAIL`, `UNVERIFIED` and `SUPERSEDED`
    - the findings and limitations, and any `excludedChanges` the audit did not see
    - in `reopen` mode, everything `reopen` printed, saying so plainly when the ticket is unchanged. In `audit` mode, put each ambiguity's question to the user

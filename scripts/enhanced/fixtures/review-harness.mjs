@@ -70,6 +70,7 @@ const TICKET_BODY = `# 01: Greet by name
 
 export const external = (reviewer = {}) => ({
   version: 1,
+  authorizedAdapters: ["mock"],
   reviewer: { mode: "external-cli", adapter: "mock", model: "reviewer-model-1", ...reviewer },
 });
 
@@ -97,11 +98,18 @@ export function fixtureRepo({ config = external(), files = {} } = {}) {
 
 export const cli = (repo, ...args) => cliAt(CLI, repo, ...args);
 
+/** The CLI, or the copy at `path`, with some environment variables changed. */
+export const cliWith = (env, repo, ...args) => cliAtWith(CLI, env, repo, ...args);
+
+export const cliAtWith = (path, env, repo, ...args) => runCli(path, { ...ENV, ...env }, repo, args);
+
 /** Runs the CLI at `path`, such as the copy in a built bundle. */
-export function cliAt(path, repo, ...args) {
+export const cliAt = (path, repo, ...args) => runCli(path, ENV, repo, args);
+
+function runCli(path, env, repo, args) {
   const result = spawnSync(process.execPath, [path, ...args], {
     cwd: repo,
-    env: ENV,
+    env,
     encoding: "utf8",
     timeout: 60_000,
   });

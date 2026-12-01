@@ -5,6 +5,8 @@
   "additionalProperties": false,
   "required": ["argv"],
   "properties": {
-    "argv": { "type": "array", "items": { "type": "string" } }
+    "argv": { "type": "array", "items": { "type": "string" } },
+    "parser": { "enum": ["report", "claude-result"] },
+    "modelPattern": { "type": "string", "minLength": 1 }
   }
 }

@@ -6,6 +6,10 @@
   "required": ["version", "reviewer"],
   "properties": {
     "version": { "const": 1 },
+    "authorizedAdapters": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+    },
     "reviewer": {
       "type": "object",
       "additionalProperties": false,

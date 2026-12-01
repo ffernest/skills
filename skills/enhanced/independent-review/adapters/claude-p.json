@@ -1,0 +1,27 @@
+{
+  "argv": [
+    "claude",
+    "-p",
+    "You are the independent reviewer. Follow the audit instructions below for the audit request below.\n\nYou are running as an external adapter. Your tools are Read, Grep and Glob: you cannot run commands, tests or git, and you write no file. Your working directory is the request's snapshotPath. Return the report as your structured output.\n\n<audit_instructions>\n{instructions}\n</audit_instructions>\n\n<audit_request>\n{requestJson}\n</audit_request>",
+    "--model",
+    "{model}",
+    "--output-format",
+    "json",
+    "--json-schema",
+    "{schemaJson}",
+    "--permission-mode",
+    "dontAsk",
+    "--disallowedTools",
+    "Bash Edit Write NotebookEdit Agent",
+    "--no-session-persistence",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "user",
+    "--add-dir",
+    "{requirements}"
+  ],
+  "parser": "claude-result",
+  "modelPattern": "^claude-[a-z]+(-[0-9]+)+$"
+}

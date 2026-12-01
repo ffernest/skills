@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { invokeAdapter, loadAdapter } from "./adapter.mjs";
+import { assertAuthorized, assertFullModelId, invokeAdapter, loadAdapter } from "./adapter.mjs";
 import { attemptLog } from "./attempts.mjs";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
@@ -26,6 +26,7 @@ import {
 import { assertUntouched, takeBaseline } from "./integrity.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
 import { schemaErrors, schemaPath } from "./schema.mjs";
+import { assertNoSecrets } from "./secrets.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
 const REVIEW_ID = "AUDIT-001";
@@ -40,6 +41,19 @@ const writeJson = (path, value, options) =>
 const newRunId = () =>
   `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${randomBytes(3).toString("hex")}`;
 
+/**
+ * Refuses an external reviewer config before any work starts. The model is
+ * checked here for a shipped adapter, and again by `run` on the one it loads.
+ */
+function assertUsableReviewer(config) {
+  const { mode, adapter, model } = config.reviewer;
+  if (mode !== "external-cli") return;
+  assertAuthorized(config, adapter);
+  if (existsSync(join(SHIPPED_ADAPTERS, `${adapter}.json`))) {
+    assertFullModelId(loadAdapter(SHIPPED_ADAPTERS, adapter), model);
+  }
+}
+
 /** Copies a requirements document into the run, so the reviewer reads exactly what was hashed. */
 function pinDocument(repo, targetSha, path, runDir) {
   const bytes = readFileSync(join(repo, path));
@@ -52,6 +66,7 @@ function pinDocument(repo, targetSha, path, runDir) {
 export function prepare({ ticket, isolate = false }) {
   const repo = repositoryRoot(process.cwd());
   const config = loadConfig(repo);
+  assertUsableReviewer(config);
   const { path: ticketPath, id, featureDir, specPath } = locateTicket(repo, ticket, process.cwd());
   const criteria = acceptanceCriteria(readFileSync(join(repo, ticketPath), "utf8"));
   if (criteria.length === 0) {
@@ -170,8 +185,12 @@ export function decisionReader(repository, { spec, targetSha }) {
   };
 }
 
+// Of a subagent's model, all that is known is what was asked for.
+const NO_EVIDENCE = { servedModel: null, modelEvidence: "requested-unverified" };
+
 /** Checks a reply, then writes its record into the feature's reviews area. */
-function writeRecord({ repository, request, reportDir, reportJson, attempts }, reply) {
+function writeRecord(loaded, reply, { servedModel, modelEvidence } = NO_EVIDENCE) {
+  const { repository, request, reportDir, reportJson, attempts } = loaded;
   const report = acceptReport(request, reply, decisionReader(repository, request));
   const reference = (document) => {
     if (!document) return null;
@@ -193,8 +212,9 @@ function writeRecord({ repository, request, reportDir, reportJson, attempts }, r
     reviewer: {
       ...request.reviewer,
       selfReportedModel: report.selfReportedModel,
-      // Only server-side evidence from a host could upgrade this.
-      modelEvidence: "requested-unverified",
+      servedModel,
+      // Only a parser that reads the host's own usage data upgrades this.
+      modelEvidence,
     },
     ...attempts.current(),
     requestedAt: request.requestedAt,
@@ -225,7 +245,9 @@ function takeReport(loaded) {
   if (!existsSync(reportPath)) {
     throw new Blocked("report-missing", `The reviewer wrote no report at ${reportPath}.`);
   }
-  return writeRecord(loaded, readFileSync(reportPath, "utf8"));
+  const reply = readFileSync(reportPath, "utf8");
+  assertNoSecrets(reply);
+  return writeRecord(loaded, reply);
 }
 
 // The CLI cannot start a native subagent, so each call here counts one attempt.
@@ -238,8 +260,11 @@ export async function record({ "run-dir": runDir }) {
   try {
     return await attempts.attempt(() => takeReport(loaded));
   } catch (error) {
-    // Moved aside, so the next attempt cannot be answered by this report.
-    if (error.attemptsLeft > 0 && existsSync(request.reportPath)) {
+    // A report holding a secret is not kept. Any other is moved aside, so the
+    // next attempt cannot be answered by it.
+    if (error.reason === "report-secret") {
+      rmSync(request.reportPath, { force: true });
+    } else if (error.attemptsLeft > 0 && existsSync(request.reportPath)) {
       renameSync(request.reportPath, `${request.reportPath}.rejected-${attempt}`);
     }
     throw error;
@@ -250,27 +275,23 @@ export async function record({ "run-dir": runDir }) {
 async function askAdapter(loaded, adaptersDir) {
   const { request } = loaded;
   const adapter = loadAdapter(adaptersDir, request.reviewer.adapter);
-  const values = {
-    request: loaded.requestPath,
-    model: request.reviewer.requestedModel,
-    snapshot: request.snapshotPath,
-    schema: request.reportSchemaPath,
-  };
+  assertFullModelId(adapter, request.reviewer.requestedModel);
   loaded.untouched();
-  let reply;
+  // Read again: an ignored config can change without `untouched` seeing it.
+  assertAuthorized(loadConfig(loaded.repository), adapter.id);
+  let answer;
   try {
-    reply = await invokeAdapter(adapter, values, {
-      cwd: request.snapshotPath,
-      timeoutSeconds: loaded.timeoutSeconds,
-    });
+    answer = await invokeAdapter(adapter, loaded);
   } finally {
     // However the reviewer ended: a change outranks any other failure of its.
     loaded.untouched();
   }
   // A link the reviewer left at this path is removed, never written through.
   rmSync(request.reportPath, { recursive: true, force: true });
-  writeFileSync(request.reportPath, reply, { flag: "wx" });
-  return writeRecord(loaded, reply);
+  // Checked before the reply first reaches disk.
+  assertNoSecrets(answer.reply);
+  writeFileSync(request.reportPath, answer.reply, { flag: "wx" });
+  return writeRecord(loaded, answer.reply, answer);
 }
 
 export async function run({ "run-dir": runDir, "adapters-dir": adaptersDir = SHIPPED_ADAPTERS }) {

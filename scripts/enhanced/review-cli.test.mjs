@@ -75,6 +75,7 @@ const TICKET_BODY = `# 01: Greet by name
 
 const EXTERNAL = {
   version: 1,
+  authorizedAdapters: ["mock"],
   reviewer: { mode: "external-cli", adapter: "mock", model: "reviewer-model-1" },
 };
 
@@ -230,6 +231,7 @@ test("an audit writes canonical JSON and Markdown under the feature's reviews ar
     adapter: "mock",
     requestedModel: "reviewer-model-1",
     selfReportedModel: "mock-model",
+    servedModel: null,
     modelEvidence: "requested-unverified",
   });
   assert.deepEqual(record.criteria, [
@@ -597,6 +599,7 @@ test("internal mode records the report a subagent wrote", () => {
     adapter: null,
     requestedModel: "reviewer-model-1",
     selfReportedModel: null,
+    servedModel: null,
     modelEvidence: "requested-unverified",
   });
 });
@@ -640,7 +643,7 @@ for (const [name, definition, reason] of [
 
 test("adapter arguments are passed through without a shell", () => {
   const repo = fixtureRepo({
-    config: { version: 1, reviewer: { ...EXTERNAL.reviewer, model: "m; $(touch pwned)" } },
+    config: { ...EXTERNAL, reviewer: { ...EXTERNAL.reviewer, model: "m; $(touch pwned)" } },
   });
   const adapters = mockAdapters(cannedReport());
   const definition = readJson(join(adapters, "mock.json"));

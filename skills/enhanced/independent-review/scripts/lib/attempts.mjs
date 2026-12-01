@@ -17,6 +17,7 @@ const TRANSIENT = new Set([
   "report-schema",
   "report-scope",
   "report-rules",
+  "report-secret",
 ]);
 
 export function attemptLog(runDir) {

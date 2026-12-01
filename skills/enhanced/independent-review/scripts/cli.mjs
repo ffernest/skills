@@ -9,8 +9,9 @@
 //       the committed HEAD alone. Uncommitted changes are left as they are.
 //   run --run-dir <dir> [--adapters-dir <dir>]
 //       external-cli mode: runs the configured adapter under its time limit and
-//       records its report, retrying what another attempt might fix.
-//       --adapters-dir exists for tests.
+//       records its report, retrying what another attempt might fix. Nothing is
+//       sent unless the config's authorizedAdapters lists the adapter, which
+//       prepare checks too. --adapters-dir exists for tests.
 //   record --run-dir <dir>
 //       internal mode: records the report a subagent wrote to the request's
 //       reportPath. Each call is one attempt, and a refused report is moved
@@ -27,7 +28,8 @@
 //
 // A run has three attempts at its one review (lib/attempts.mjs). No report is
 // accepted once the snapshot, the repository or the requirements have changed
-// since prepare (lib/integrity.mjs).
+// since prepare (lib/integrity.mjs), or if it carries what looks like a secret
+// (lib/secrets.mjs).
 //
 // Every command prints one JSON object on stdout. Exit codes:
 //   0  done                       {"ok": true, ...}
