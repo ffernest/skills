@@ -4,11 +4,12 @@
 // sets `resolved`.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acceptReport, unverifiedIds } from "./audit-report.mjs";
-import { openReview, openRun, pinnedReader, receiptPath, sha256 } from "./commands.mjs";
+import { unverifiedIds } from "./audit-report.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
+import { recordedReport } from "./record.mjs";
+import { openReview, openRun, sha256 } from "./run.mjs";
 import { criteriaItems, locateTicket, readTicket, rewriteTicket, statusLine } from "./ticket.mjs";
 
 export function ticketStatus({ ticket }) {
@@ -22,26 +23,6 @@ export function ticketStatus({ ticket }) {
     statusForm: form,
     criteria: criteriaItems(source).map(({ id, text, ticked }) => ({ id, text, ticked })),
   };
-}
-
-/** A review's recorded report, checked again before it may change anything. */
-function recordedReport({ repository, request, runDir, reportJson }) {
-  if (!existsSync(reportJson)) {
-    throw new Blocked("report-missing", `No audit is recorded at ${reportJson}.`);
-  }
-  const text = readFileSync(reportJson, "utf8");
-  const { report } = JSON.parse(text);
-  const accepted = acceptReport(request, JSON.stringify(report), pinnedReader(repository, request));
-  // The reviews area is open to anything that can write the repository, so only
-  // the very bytes `run` or `record` wrote count.
-  const receipt = receiptPath(runDir, request.reviewId);
-  if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== sha256(text)) {
-    throw new Blocked(
-      "record-untrusted",
-      `${reportJson} is not the record this run wrote, so it changes nothing. Audit again.`,
-    );
-  }
-  return accepted;
 }
 
 const distinct = (values) => [...new Set(values)];

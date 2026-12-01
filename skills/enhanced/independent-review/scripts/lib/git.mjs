@@ -101,14 +101,15 @@ export function trackedPaths(repo, sha) {
 }
 
 /**
- * Every file in the tree at `root` that `sha` lacks, ignored or not. The git
- * data of `repository` and a fresh index at `indexPath` answer, so neither what
- * was staged in the tree nor what its own git data says can leave a file out.
+ * Every file in the tree at `root` that `sha` lacks, ignored or not. The
+ * repository's own git data, at `gitDir`, and a fresh index at `indexPath`
+ * answer, so neither what was staged in the tree nor what the tree's git data
+ * says can leave a file out.
  */
-export function filesNotIn(repository, root, sha, indexPath) {
+export function filesNotIn(gitDir, root, sha, indexPath) {
   // With the tree gone, its missing files are what report the change.
   if (!existsSync(root)) return [];
-  const target = [`--git-dir=${gitDirectory(repository)}`, `--work-tree=${root}`];
+  const target = [`--git-dir=${gitDir}`, `--work-tree=${root}`];
   const options = {
     env: { ...process.env, GIT_INDEX_FILE: indexPath },
     maxBuffer: MAX_LISTING_BYTES,
@@ -124,7 +125,8 @@ export function filesNotIn(repository, root, sha, indexPath) {
 }
 
 export function initRepository(directory) {
-  git(directory, ["init", "--quiet"], "git-failed", "git init failed.");
+  // No template: its sample hooks are files nobody here wants written.
+  git(directory, ["init", "--quiet", "--template="], "git-failed", "git init failed.");
 }
 
 /** What core.excludesFile names for the tree at `root`, or null when unset. */

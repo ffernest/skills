@@ -75,7 +75,7 @@ function inlineSchema(path) {
 const PLACEHOLDERS = {
   model: ({ request }) => request.reviewer.requestedModel,
   snapshot: ({ request }) => request.snapshotPath,
-  request: ({ requestPath }) => requestPath,
+  request: ({ files }) => files.request,
   requestJson: ({ request }) => JSON.stringify(request, null, 2),
   requirements: ({ request }) => dirname(request.ticket.copyPath),
   instructions: auditInstructions,
@@ -88,11 +88,11 @@ const PLACEHOLDER = new RegExp(`\\{(${Object.keys(PLACEHOLDERS).join("|")})\\}`,
  * Runs the adapter in a prepared run's snapshot and gives
  * {reply, servedModel, modelEvidence}.
  */
-export async function invokeAdapter(adapter, { request, requestPath, timeoutSeconds }) {
+export async function invokeAdapter(adapter, { request, files, timeoutSeconds }) {
   const { id, argv, parser = "report" } = adapter;
   // One pass, so a placeholder inside a filled-in value stays as text.
   const filled = argv.map((arg) =>
-    arg.replace(PLACEHOLDER, (_, key) => PLACEHOLDERS[key]({ id, request, requestPath })),
+    arg.replace(PLACEHOLDER, (_, key) => PLACEHOLDERS[key]({ id, request, files })),
   );
   const cwd = request.snapshotPath;
   const ended = await runProcess(filled, { cwd, timeoutMs: timeoutSeconds * 1000 });

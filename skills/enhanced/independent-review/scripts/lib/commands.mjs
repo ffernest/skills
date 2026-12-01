@@ -1,5 +1,6 @@
-// One function per subcommand. Each returns the JSON the CLI prints on success.
-import { createHash, randomBytes } from "node:crypto";
+// The commands that prepare a run and get its reviews recorded. Each returns the
+// JSON the CLI prints on success.
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AUDIT_INSTRUCTIONS,
@@ -20,9 +21,8 @@ import {
   loadAdapter,
 } from "./adapter.mjs";
 import { attemptLog } from "./attempts.mjs";
-import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { loadConfig } from "./config.mjs";
-import { withLock, writeAtomically } from "./files.mjs";
+import { withLock } from "./files.mjs";
 import {
   cloneSnapshot,
   committedBytes,
@@ -32,17 +32,14 @@ import {
 } from "./git.mjs";
 import { assertUntouched, takeBaseline } from "./integrity.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
-import { schemaErrors, schemaPath } from "./schema.mjs";
+import { writeRecord } from "./record.mjs";
+import { openReview, openRun, reviewFiles, saveRun, sha256, writeJson } from "./run.mjs";
+import { schemaPath } from "./schema.mjs";
 import { assertNoSecrets } from "./secrets.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SHIPPED_ADAPTERS = fileURLToPath(new URL("../../adapters", import.meta.url));
-
-export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
-const jsonText = (value) => `${JSON.stringify(value, null, 2)}\n`;
-const writeJson = (path, value) => writeFileSync(path, jsonText(value));
 
 const newRunId = () =>
   `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${randomBytes(3).toString("hex")}`;
@@ -69,10 +66,6 @@ function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(re
 }
 
 const auditId = (number) => `AUDIT-${String(number).padStart(3, "0")}`;
-const requestPathOf = (runDir, reviewId) => join(runDir, `${reviewId}.request.json`);
-
-/** The hash of the record the CLI wrote, kept in the run, outside the repository. */
-export const receiptPath = (runDir, reviewId) => join(runDir, `${reviewId}.record.sha256`);
 
 function reviewerCount(value) {
   if (!/^[1-9][0-9]?$/.test(value)) {
@@ -136,13 +129,12 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
 
   const reviews = Array.from({ length: count }, (_, index) => {
     const reviewId = auditId(index + 1);
+    const files = reviewFiles(runDir, reviewId);
     // A clone each: what one reviewer writes, no other reviewer sees.
-    const snapshotPath = join(runDir, `snapshot-${reviewId}`);
-    cloneSnapshot(repo, targetSha, snapshotPath);
-    const reportPath = join(runDir, `${reviewId}.report.json`);
-    const requestPath = requestPathOf(runDir, reviewId);
-    writeJson(requestPath, { ...pinned, reviewId, snapshotPath, reportPath });
-    return { reviewId, requestPath, snapshotPath, reportPath };
+    cloneSnapshot(repo, targetSha, files.snapshot);
+    const paths = { snapshotPath: files.snapshot, reportPath: files.report };
+    writeJson(files.request, { ...pinned, reviewId, ...paths });
+    return { reviewId, requestPath: files.request, ...paths };
   });
   const state = {
     repository: repo,
@@ -150,9 +142,9 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
     reportDir: join(repo, featureDir, "reviews", id, runId),
     timeoutSeconds: config.reviewer.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
   };
-  writeJson(join(runDir, "run.json"), state);
-  for (const { requestPath } of reviews) {
-    takeBaseline(runDir, { ...state, requestPath }, readJson(requestPath));
+  saveRun(runDir, state);
+  for (const reviewId of state.reviewIds) {
+    takeBaseline(openReview({ ...state, runDir }, reviewId));
   }
 
   return {
@@ -168,26 +160,6 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
     criteria,
     excludedChanges,
   };
-}
-
-/** A prepared run: its repository, its reviews and where their records go. */
-export function openRun(runDir) {
-  const directory = resolve(runDir);
-  const statePath = join(directory, "run.json");
-  if (!existsSync(statePath)) throw new UsageError(`${runDir} is not a run: it has no run.json`);
-  return { ...readJson(statePath), runDir: directory };
-}
-
-/** One review of a run: its checked request and where its record goes. */
-export function openReview(run, reviewId) {
-  const requestPath = requestPathOf(run.runDir, reviewId);
-  const request = readJson(requestPath);
-  const errors = schemaErrors("audit-request", request);
-  if (errors.length > 0) {
-    throw new Blocked("request-invalid", "The run's request is damaged. Prepare again.", errors);
-  }
-  const reportJson = join(run.reportDir, `${reviewId}.json`);
-  return { ...run, requestPath, request, reportJson };
 }
 
 function namedReview({ reviewIds }, reviewId) {
@@ -210,11 +182,11 @@ function withPendingReview(runDir, reviewId, work) {
   const run = openRun(runDir);
   const id = namedReview(run, reviewId);
   // The lock sits in the run, so a killed command leaves nothing in the repository.
-  return withLock(join(run.runDir, `${id}.lock`), "report-locked", () => {
+  const { lock, attempts } = reviewFiles(run.runDir, id);
+  return withLock(lock, "report-locked", () => {
     const opened = openReview(run, id);
     requireUnrecorded(opened.reportJson);
-    const untouched = () => assertUntouched(run.runDir, opened, opened.request);
-    return work({ ...opened, untouched, attempts: attemptLog(run.runDir, id) });
+    return work({ ...opened, attempts: attemptLog(attempts) });
   });
 }
 
@@ -224,83 +196,10 @@ function requireMode({ reviewer }, mode, instead) {
   }
 }
 
-/** What the audit judged, read back for checking a report's citations. */
-export function pinnedReader(repository, { spec, targetSha }) {
-  const code = (path) => committedBytes(repository, targetSha, path);
-  return {
-    code,
-    // What a superseding decision may be quoted from.
-    document(path) {
-      // The spec as the user has it, which the tracker may not commit.
-      if (path === spec?.path) {
-        const bytes = readFileSync(spec.copyPath);
-        return sha256(bytes) === spec.sha256 ? bytes.toString("utf8") : null;
-      }
-      return code(path)?.toString("utf8") ?? null;
-    },
-  };
-}
-
-// Of a subagent's model, all that is known is what was asked for.
-const NO_EVIDENCE = { servedModel: null, modelEvidence: "requested-unverified" };
-
-/** Checks a reply, then writes its record into the feature's reviews area. */
-function writeRecord(review, reply, { servedModel, modelEvidence } = NO_EVIDENCE) {
-  const { repository, request, runDir, reportDir, reportJson, attempts } = review;
-  const report = acceptReport(request, reply, pinnedReader(repository, request));
-  const reference = (document) => {
-    if (!document) return null;
-    const { copyPath, ...kept } = document;
-    return kept;
-  };
-  const record = {
-    schemaVersion: 1,
-    runId: request.runId,
-    reviewId: request.reviewId,
-    operation: request.operation,
-    axis: request.axis,
-    branch: request.branch,
-    targetSha: request.targetSha,
-    ticket: reference(request.ticket),
-    spec: reference(request.spec),
-    criteria: request.criteria,
-    excludedChanges: request.excludedChanges,
-    reviewer: {
-      ...request.reviewer,
-      selfReportedModel: report.selfReportedModel,
-      servedModel,
-      // Only a parser that reads the host's own usage data upgrades this.
-      modelEvidence,
-    },
-    ...attempts.current(),
-    requestedAt: request.requestedAt,
-    recordedAt: new Date().toISOString(),
-    verificationBlocked: unverifiedIds(report.criteria),
-    report,
-  };
-
-  mkdirSync(reportDir, { recursive: true });
-  const reportMarkdown = join(reportDir, `${request.reviewId}.md`);
-  const text = jsonText(record);
-  writeAtomically(reportMarkdown, renderMarkdown(record));
-  writeAtomically(receiptPath(runDir, request.reviewId), sha256(text));
-  // Last, because the JSON is what says the review is recorded.
-  writeAtomically(reportJson, text);
-
-  return {
-    reportJson,
-    reportMarkdown,
-    branch: record.branch,
-    targetSha: record.targetSha,
-    reviewer: record.reviewer,
-    counts: countResults(report.criteria),
-  };
-}
-
 /** The report a subagent left, recorded if it is accepted. */
 function takeReport(loaded) {
   const { reportPath } = loaded.request;
-  loaded.untouched();
+  assertUntouched(loaded);
   if (!existsSync(reportPath)) {
     throw new Blocked("report-missing", `The reviewer wrote no report at ${reportPath}.`);
   }
@@ -336,15 +235,15 @@ async function askAdapter(loaded, adaptersDir) {
   const { request } = loaded;
   const adapter = loadAdapter(adaptersDir, request.reviewer.adapter);
   assertFullModelId(adapter, request.reviewer.requestedModel);
-  loaded.untouched();
-  // Read again: an ignored config can change without `untouched` seeing it.
+  assertUntouched(loaded);
+  // Read again: an ignored config can change without that check seeing it.
   assertAuthorized(loadConfig(loaded.repository), adapter.id);
   let answer;
   try {
     answer = await invokeAdapter(adapter, loaded);
   } finally {
     // However the reviewer ended: a change outranks any other failure of its.
-    loaded.untouched();
+    assertUntouched(loaded);
   }
   // A link the reviewer left at this path is removed, never written through.
   rmSync(request.reportPath, { recursive: true, force: true });

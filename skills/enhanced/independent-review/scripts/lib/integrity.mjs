@@ -9,13 +9,17 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { REVIEWS_AREA, filesNotIn, headOf, trackedPaths, uncommittedPaths } from "./git.mjs";
+import {
+  REVIEWS_AREA,
+  filesNotIn,
+  gitDirectory,
+  headOf,
+  trackedPaths,
+  uncommittedPaths,
+} from "./git.mjs";
 import { captureIgnoreRules, notIgnored } from "./ignore-rules.mjs";
 import { Blocked } from "./outcome.mjs";
 
-// One of each per review, since a run's reviews are checked at the same time.
-const baselinePath = (runDir, { reviewId }) => join(runDir, `${reviewId}.baseline.json`);
-const indexPath = (runDir, { reviewId }) => join(runDir, `${reviewId}.check.index`);
 const MOST_LISTED = 50;
 
 function fingerprint(path) {
@@ -34,19 +38,19 @@ function fingerprint(path) {
 }
 
 /** The ignore rules of both trees, as they are now. */
-function ignoreRules(runDir, { repository }, request) {
+function ignoreRules({ repository, request, files }) {
   const { snapshotPath, targetSha } = request;
   const tracked = trackedPaths(repository, targetSha);
+  const gitDir = gitDirectory(repository);
   const rulesOf = (root) => {
-    const added = filesNotIn(repository, root, targetSha, indexPath(runDir, request));
+    const added = filesNotIn(gitDir, root, targetSha, files.checkIndex);
     return captureIgnoreRules(root, [...tracked, ...added]);
   };
   return { snapshot: rulesOf(snapshotPath), repository: rulesOf(repository) };
 }
 
 /** Everything watched, as {"<tree>: <path or HEAD>": <fingerprint>}. */
-function watchedState(runDir, run, request, rules) {
-  const { repository, requestPath, reportDir } = run;
+function watchedState({ repository, runDir, reportDir, request, files }, rules) {
   const state = {};
   const watch = (tree, root, paths) => {
     for (const path of paths) state[`${tree}: ${path}`] = fingerprint(join(root, path));
@@ -54,12 +58,11 @@ function watchedState(runDir, run, request, rules) {
 
   const { snapshotPath, targetSha, ticket, spec } = request;
   const tracked = trackedPaths(repository, targetSha);
-  const newFiles = (tree, root) => {
-    const added = filesNotIn(repository, root, targetSha, indexPath(runDir, request));
-    return notIgnored(rules[tree], added, runDir);
-  };
+  const gitDir = gitDirectory(repository);
+  const added = (root) => filesNotIn(gitDir, root, targetSha, files.checkIndex);
+  const newFiles = (tree, paths) => notIgnored(rules[tree], paths, runDir);
   state["snapshot: HEAD"] = headOf(snapshotPath);
-  watch("snapshot", snapshotPath, [...tracked, ...newFiles("snapshot", snapshotPath)]);
+  watch("snapshot", snapshotPath, [...tracked, ...newFiles("snapshot", added(snapshotPath))]);
 
   // Watched by name: the requirements, since the tracker may be ignored, and
   // this review's record. Reports do not count as changes, but only the CLI may
@@ -70,16 +73,19 @@ function watchedState(runDir, run, request, rules) {
   const named = [ticket.path, spec?.path, ...record].filter(Boolean);
   // Not git status alone: an index flag such as assume-unchanged keeps an edit
   // out of it, and an ignore rule keeps a new file out of it.
-  const source = [...tracked, ...newFiles("repository", repository)].filter(
-    (path) => !REVIEWS_AREA.test(path),
-  );
-  watch("repository", repository, [...source, ...uncommittedPaths(repository), ...named]);
+  const counted = (paths) => paths.filter((path) => !REVIEWS_AREA.test(path));
+  watch("repository", repository, [
+    ...counted(tracked),
+    ...newFiles("repository", counted(added(repository))),
+    ...uncommittedPaths(repository),
+    ...named,
+  ]);
   // The run's other reviews share the folder, so it may appear, but only as a
   // real directory.
   const found = fingerprint(reportDir);
   state[`repository: ${folder}`] = found === "directory" ? "absent" : found;
 
-  const handedOver = [requestPath, ticket.copyPath, spec?.copyPath].filter(Boolean);
+  const handedOver = [files.request, ticket.copyPath, spec?.copyPath].filter(Boolean);
   watch(
     "run",
     runDir,
@@ -88,17 +94,16 @@ function watchedState(runDir, run, request, rules) {
   return state;
 }
 
-export function takeBaseline(runDir, run, request) {
-  const rules = ignoreRules(runDir, run, request);
-  const state = watchedState(runDir, run, request, rules);
-  writeFileSync(baselinePath(runDir, request), JSON.stringify({ rules, state }));
+/** Both functions take a review as `openReview` gives it. */
+export function takeBaseline(review) {
+  const rules = ignoreRules(review);
+  const state = watchedState(review, rules);
+  writeFileSync(review.files.baseline, JSON.stringify({ rules, state }));
 }
 
-export function assertUntouched(runDir, run, request) {
-  const { rules, state: before } = JSON.parse(
-    readFileSync(baselinePath(runDir, request), "utf8"),
-  );
-  const now = watchedState(runDir, run, request, rules);
+export function assertUntouched(review) {
+  const { rules, state: before } = JSON.parse(readFileSync(review.files.baseline, "utf8"));
+  const now = watchedState(review, rules);
   const changed = Object.keys({ ...before, ...now })
     .filter((key) => before[key] !== now[key])
     .sort();

@@ -3,7 +3,6 @@
 // as a review. The count is kept in the run folder, so repeating a command
 // cannot raise the bound.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { Blocked } from "./outcome.mjs";
 
 export const MAX_ATTEMPTS = 3;
@@ -20,8 +19,8 @@ const TRANSIENT = new Set([
   "report-secret",
 ]);
 
-export function attemptLog(runDir, reviewId) {
-  const path = join(runDir, `${reviewId}.attempts.json`);
+/** The attempts of one review, as kept in the file at `path`. */
+export function attemptLog(path) {
   const failed = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
   const left = () =>
     failed.some(({ reason }) => !TRANSIENT.has(reason))
