@@ -13,20 +13,15 @@ The CLI is `scripts/cli.mjs` in the `independent-review` skill's folder; call th
 
 ## Reopen
 
-`reopen --run-dir <runDir>` applies the audit recorded for that run, once `record` or `run` has printed `"ok": true` for every review in it. Those records are its only input: the CLI decides what changes, and it only ever moves a ticket away from done. A `FAIL` or ambiguity from any one reviewer counts.
+`reopen --run-dir <runDir>` applies the audit recorded for that run, once `record` or `run` has printed `"ok": true` for every review in it. Those records are its only input. The CLI decides what changes, and it only ever moves a ticket away from done, so take what changed from what it prints.
 
 The audit holds only for the branch, HEAD, ticket and spec it pinned, so reopen straight after recording. Any commit, including one that only adds the reports, voids it.
-
-- A `FAIL` unticks that criterion, and takes a `resolved` ticket to `ready-for-agent`.
-- An ambiguity takes the ticket to `needs-info`, ahead of `ready-for-agent`.
-- `PASS`, `SUPERSEDED` and an `UNVERIFIED` with no ambiguity change nothing.
-- An open ticket otherwise keeps its status, and a `wontfix` ticket is left untouched.
 
 It prints:
 
 - `status` (`before` and `after`), `unticked` and `changed`.
 - `questions`: each ambiguity. Put them to the user. The requirement is theirs to settle and to rewrite.
-- `verificationBlocked`: criteria nobody could judge, neither met nor failed. A `resolved` ticket keeps its status, and the audit does **not** certify it.
+- `verificationBlocked`: criteria nobody could judge, neither met nor failed. While any is listed, the audit does **not** certify the ticket, even one still `resolved`.
 
 The ticket is left uncommitted for the user.
 
