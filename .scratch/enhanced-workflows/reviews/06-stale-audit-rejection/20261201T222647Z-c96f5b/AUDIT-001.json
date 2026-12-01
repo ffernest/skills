@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "runId": "20261201T222647Z-c96f5b",
+  "reviewId": "AUDIT-001",
+  "operation": "acceptance-audit",
+  "axis": "acceptance",
+  "branch": "enhanced-workflows-02-06",
+  "targetSha": "0c1ad5c3d4aa018641b781d0bbc6d19d7e71998e",
+  "ticket": {
+    "path": ".scratch/enhanced-workflows/issues/06-stale-audit-rejection.md",
+    "sha256": "6d49b92daec59572fc17a1a10da46ee979c79eaf553ff3a0e0f88758c3b3dace",
+    "matchesTargetSha": true
+  },
+  "spec": {
+    "path": ".scratch/enhanced-workflows/spec.md",
+    "sha256": "98458685a571b2e64fe4a0b1edc580cae2195f329884690a5f0eb697feb89735",
+    "matchesTargetSha": true
+  },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "Concurrent audit reviewers in one run examine the same pinned snapshot (design T18)"
+    },
+    {
+      "id": "AC2",
+      "text": "If HEAD moves or a ticket or spec changes between audit and mutation, the results are invalidated and no ticket is changed"
+    },
+    {
+      "id": "AC3",
+      "text": "Two concurrent report writes never corrupt each other"
+    },
+    {
+      "id": "AC4",
+      "text": "Each case is covered by helper CLI tests"
+    }
+  ],
+  "excludedChanges": [],
+  "reviewer": {
+    "mode": "internal",
+    "adapter": null,
+    "requestedModel": "opus",
+    "selfReportedModel": "claude-opus-5-5",
+    "servedModel": null,
+    "modelEvidence": "requested-unverified"
+  },
+  "attempt": 1,
+  "discardedAttempts": [],
+  "requestedAt": "2026-12-01T22:26:47.967Z",
+  "recordedAt": "2026-12-01T22:35:02.882Z",
+  "verificationBlocked": [],
+  "report": {
+    "schemaVersion": 1,
+    "runId": "20261201T222647Z-c96f5b",
+    "reviewId": "AUDIT-001",
+    "operation": "acceptance-audit",
+    "axis": "acceptance",
+    "targetSha": "0c1ad5c3d4aa018641b781d0bbc6d19d7e71998e",
+    "selfReportedModel": "claude-opus-5-5",
+    "criteria": [
+      {
+        "id": "AC1",
+        "result": "PASS",
+        "codeLocations": [
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/commands.mjs",
+            "line": 106
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/commands.mjs",
+            "line": 130
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/git.mjs",
+            "line": 172
+          },
+          {
+            "path": "scripts/enhanced/review-cli.test.mjs",
+            "line": 943
+          }
+        ],
+        "tests": [
+          {
+            "command": "node --test --test-name-pattern=\"same pinned snapshot|several reviews records each\" scripts/enhanced/review-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 2, # fail 0, including 'concurrent reviewers in one run examine the same pinned snapshot (T18)'"
+          }
+        ],
+        "evidence": "prepare pins branch, HEAD SHA, ticket and spec bytes once into a single `pinned` object (commands.mjs 106-128) and writes every --reviewers request from it, each with its own clone of that same SHA (commands.mjs 130-138, git.mjs cloneSnapshot). Spec story 11 asks for an isolated copy per reviewer and story 22 for the same snapshot; separate clones of one pinned commit and one set of requirement hashes satisfies both. The T18 test prepares 3 reviewers, asserts identical runId/branch/targetSha/ticket/spec/criteria across requests, that each snapshot's HEAD equals the pinned SHA, that snapshot and report paths are distinct, and then runs all three concurrently, asserting each record carries the pinned SHA and ticket hash. Each review's request file is also watched by the integrity baseline (integrity.mjs 88-93), so a reviewer cannot edit its pin.",
+        "limitations": [],
+        "supersededBy": null,
+        "ambiguity": null
+      },
+      {
+        "id": "AC2",
+        "result": "PASS",
+        "codeLocations": [
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/lifecycle.mjs",
+            "line": 71
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/lifecycle.mjs",
+            "line": 101
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/integrity.mjs",
+            "line": 104
+          },
+          {
+            "path": "scripts/enhanced/reopen-cli.test.mjs",
+            "line": 489
+          }
+        ],
+        "tests": [
+          {
+            "command": "node --test --test-name-pattern=\"invalidates it|after the audit is not changed|since the audit is not changed|stale audit is refused|cannot be replayed|resolved again after later work|refused reopen releases|HEAD moving between two\" scripts/enhanced/reopen-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 14, # fail 0 (new commit, branch switch at same commit, ticket edits, spec edited/deleted/added, replay, stale-but-no-op)"
+          }
+        ],
+        "evidence": "The only ticket writer in the helper is reopen -> changeTicket (lifecycle.mjs 101-111; no other writeAtomically/writeFileSync targets a ticket, and ticket-lifecycle SKILL.md makes the CLI the ticket's only editor). Under the tracker lock it re-reads the ticket and, for every request of the run, calls requireFresh (lifecycle.mjs 71-93), which compares current branch and HEAD with the pin and sha256 of ticket and spec with the pinned hashes, including a spec added or removed, and throws stale-audit before change() or writeAtomically runs. Before reopen, record/run also reject any report once HEAD, tracked files or requirements moved since prepare (integrity.mjs assertUntouched). Tests assert reason stale-audit, the detail names what moved, and the ticket bytes are unchanged.",
+        "limitations": [],
+        "supersededBy": null,
+        "ambiguity": null
+      },
+      {
+        "id": "AC3",
+        "result": "PASS",
+        "codeLocations": [
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/files.mjs",
+            "line": 12
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/files.mjs",
+            "line": 31
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/commands.mjs",
+            "line": 181
+          },
+          {
+            "path": "skills/enhanced/independent-review/scripts/lib/record.mjs",
+            "line": 68
+          },
+          {
+            "path": "scripts/enhanced/review-cli.test.mjs",
+            "line": 1059
+          }
+        ],
+        "tests": [
+          {
+            "command": "node --test --test-name-pattern=\"concurrent writes of one report|never visible half written|interrupted releases\" scripts/enhanced/review-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 3, # fail 0"
+          },
+          {
+            "command": "node --test --test-name-pattern=\"same pinned snapshot|several reviews records each\" scripts/enhanced/review-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 2, # fail 0 (three reviews of one run written concurrently into one reviews folder, each whole)"
+          },
+          {
+            "command": "node --test --test-name-pattern=\"concurrent reopens|another process is changing|keeps its file mode\" scripts/enhanced/reopen-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 3, # fail 0"
+          }
+        ],
+        "evidence": "Both report-writing commands, run and record, go through withPendingReview (commands.mjs 181-191), which holds an O_EXCL lock file per review (files.mjs withLock, flag wx) for the whole attempt and refuses a held lock as report-locked; it also refuses a review already recorded. Every record file (JSON, Markdown, receipt) is written by writeAtomically (files.mjs 12-23: unique temp file with wx, then rename), so readers see old or whole new content. Different reviews write distinct per-reviewId paths. Ticket writes use a separate tracker lock plus atomic rename. Tests: a second concurrent writer of one report is blocked with report-locked and the record holds only the first writer's content; a polling reader never sees a half-written record; three concurrent reviews each produce a whole record; five rounds of concurrent reopens never mix edits.",
+        "limitations": [],
+        "supersededBy": null,
+        "ambiguity": null
+      },
+      {
+        "id": "AC4",
+        "result": "PASS",
+        "codeLocations": [
+          {
+            "path": "scripts/enhanced/review-cli.test.mjs",
+            "line": 943
+          },
+          {
+            "path": "scripts/enhanced/review-cli.test.mjs",
+            "line": 1059
+          },
+          {
+            "path": "scripts/enhanced/reopen-cli.test.mjs",
+            "line": 489
+          },
+          {
+            "path": "scripts/enhanced/reopen-cli.test.mjs",
+            "line": 623
+          }
+        ],
+        "tests": [
+          {
+            "command": "node --test --test-name-pattern=\"same pinned snapshot|several reviews records each\" scripts/enhanced/review-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 2, # fail 0"
+          },
+          {
+            "command": "node --test --test-name-pattern=\"invalidates it|after the audit is not changed|since the audit is not changed|stale audit is refused|cannot be replayed|resolved again after later work|refused reopen releases|HEAD moving between two\" scripts/enhanced/reopen-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 14, # fail 0"
+          },
+          {
+            "command": "node --test --test-name-pattern=\"concurrent writes of one report|never visible half written|interrupted releases\" scripts/enhanced/review-cli.test.mjs",
+            "outcome": "passed",
+            "detail": "exit 0; # pass 3, # fail 0"
+          }
+        ],
+        "evidence": "Each case is exercised through the CLI as a process against fixture git repositories (cli/cliAsync helpers spawning cli.mjs), and the assertions would fail if the behaviour broke: request pins and snapshot HEADs compared (AC1), reason stale-audit plus unchanged ticket bytes for HEAD, branch, ticket and spec moves (AC2), report-locked for the second writer and single whole record contents (AC3). The full test files were also run: review-cli 113/114 and reopen-cli 65/66 passed; the one failure in each is the built-bundle test, which fails because the snapshot has no node_modules ('Cannot find package yaml' imported by scripts/enhanced/build-bundle.mjs), and is unrelated to these criteria.",
+        "limitations": [
+          "The full suites were not listed as tests because each has one environment-only failure (missing devDependency 'yaml' in the snapshot for the bundle-build tests); dependencies were not installed. Only the targeted, criterion-relevant tests are listed."
+        ],
+        "supersededBy": null,
+        "ambiguity": null
+      }
+    ],
+    "findings": [],
+    "limitations": [
+      "AC1 reads 'same pinned snapshot' as the same pinned commit and requirement bytes, with an isolated clone per reviewer, as spec stories 11 and 22 together require.",
+      "Bundle tests ('the CLI runs from a built bundle' and 'a built bundle reads and reopens a ticket') failed in the snapshot only because npm dependencies were not installed; not judged here."
+    ],
+    "errors": []
+  }
+}
