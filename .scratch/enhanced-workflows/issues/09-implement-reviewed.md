@@ -6,6 +6,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] `implement-reviewed` is user-invoked with both flags, and a CI check that names it fails unless it has both
 - [ ] Reviewers run in fresh contexts with the configured model, or the run ends BLOCKED if the host cannot provide that (design T01)
 - [ ] An interrupted run resumes from its reports without duplicating commits (T19)
 - [ ] The final report lists branch, commits, findings, tests and outcome

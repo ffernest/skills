@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] `review-resolve` is user-invoked with both flags; `independent-review` and `acceptance-audit` are model-invoked
+- [ ] `review-resolve` is user-invoked with both flags, and a CI check that names it fails unless it has both; `independent-review` and `acceptance-audit` are model-invoked
 - [ ] Audit mode leaves every ticket file and all source files byte-for-byte unchanged
 - [ ] A dirty working tree is refused unless a clean isolated snapshot can be made; uncommitted changes are never discarded
 - [ ] The report records branch, target SHA, requested reviewer and model, and per-criterion results with evidence; branch and SHA never appear in the ticket

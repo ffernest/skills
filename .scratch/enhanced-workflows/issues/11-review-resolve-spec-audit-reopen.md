@@ -6,6 +6,7 @@
 
 **Status:** ready-for-agent
 
+- [ ] `review-resolve-spec` is user-invoked with both flags, and a CI check that names it fails unless it has both
 - [ ] Ticket A broken by later ticket B reopens A; B is reopened only if its own criteria fail (design T10)
 - [ ] All tickets passing while integration fails leaves the spec blocked and proposes a remediation ticket that is only created with approval (T16)
 - [ ] A reopened dependency triggers reassessment of transitive dependants and preserves unaffected tickets (T17)

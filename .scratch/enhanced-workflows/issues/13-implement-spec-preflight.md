@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] `implement-spec-reviewed` is user-invoked with both flags and never calls upstream `implement-spec` or any other user-invoked skill
+- [ ] `implement-spec-reviewed` is user-invoked with both flags, a CI check that names it fails unless it has both, and it never calls upstream `implement-spec` or any other user-invoked skill
 - [ ] Pre-flight-only mode writes a schema-valid run plan and starts no implementer
 - [ ] Every open decision found is either settled with the developer and written to the spec or an ADR with approval, or recorded as blocking its ticket
 - [ ] Confirmed seams are recorded per ticket in the run plan; ticket files are left byte-for-byte unchanged

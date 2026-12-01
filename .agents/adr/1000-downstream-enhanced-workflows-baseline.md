@@ -68,7 +68,7 @@ Pinned installs use a ref: Claude Code and Codex both accept `owner/repo@ref`. W
 **Decision (the user's): a `dist` branch plus immutable release tags.**
 
 - `dist` is an orphan branch that holds build output only. It shares no history with `develop`, `main` or `upstream-sync`, is never merged into or from any of them, and is never force-pushed.
-- Each release adds one commit to `dist`, built from a tested commit, and tags it `enhanced-vX.Y.Z`. A tag never moves. The prefix keeps downstream tags apart from upstream's `vX.Y.Z`.
+- Each release adds one commit to `dist`, built from a tested commit and recording that commit's SHA, and tags the `dist` commit `enhanced-vX.Y.Z`. A tag never moves. The prefix keeps downstream tags apart from upstream's `vX.Y.Z`.
 - To follow releases, install from `ffernest/skills@dist`. To pin one, install from `ffernest/skills@enhanced-vX.Y.Z`.
 - The downstream marketplace entry carries no `version`. Claude Code then versions a git install by its commit SHA, so each `dist` commit counts as an update.
 
@@ -84,6 +84,6 @@ These are rules for whoever publishes. Nothing enforces them yet.
 
 **Evidence** ([method](../../.scratch/enhanced-workflows/research/packaging-and-adapters.md#addendum-bundle-ref-probes-2026-12-01)). Claude Code 2.1.333 and codex-cli 0.172.0, installing into isolated homes from a probe marketplace served by `git http-backend` on localhost. After a second commit and tag were published, running each harness's update command moved a `dist` install to the new content and left a tag install on the old. Whether either harness runs that update on its own was not tested.
 
-**Open.** Nothing publishes `dist` or creates a tag yet. Ticket 18 owns the release gates, but no ticket explicitly covers publishing. Ticket 18 also says the release tag points at the tested commit, while a tag on `dist` points at the generated commit built from it. Publishing has to record the tested source SHA, or that criterion has to be reworded with the user's approval.
+**Publishing (the user's decision).** Nothing publishes `dist` or creates a tag yet. Ticket 18 owns publishing along with the release gates. A tag on `dist` cannot point at the tested source commit, so the commit it points at records that commit's SHA.
 
-**Also settled by the first slice.** Both harnesses install the generated bundle from its marketplace entry with no `plugin.json`. Each loads every bundled skill once and leaves the user-invoked ones out of what the model is shown. The `Enhanced bundle` CI workflow checks this with `scripts/enhanced/smoke-install.mjs`. It installs from a local directory, so installing from the published `dist` ref stays untested until that ref exists.
+**Also settled by the first slice.** Both harnesses install the generated bundle from its marketplace entry with no `plugin.json`. Each loads every bundled skill once and leaves the user-invoked ones out of what the model is shown. The build cannot tell that a skill carrying neither flag was meant to be user-invoked, so each orchestrator's ticket requires a CI check that names it. The `Enhanced bundle` CI workflow checks this with `scripts/enhanced/smoke-install.mjs`. It installs from a local directory, so installing from the published `dist` ref stays untested until that ref exists.
