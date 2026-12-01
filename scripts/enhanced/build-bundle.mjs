@@ -10,6 +10,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -80,6 +81,10 @@ if (problems.length > 0) fail(problems.join("\n"));
 // Codex drops symlinks on install (ADR 0002), so a linked file would arrive
 // missing. Refuse before writing anything.
 for (const skill of skills) {
+  // The skill's folder, or any folder above it, may itself be the link.
+  if (realpathSync(join(root, skill)) !== join(realpathSync(root), skill)) {
+    fail(`${skill} is reached through a symlink. The bundle ships real files only.`);
+  }
   for (const entry of readdirSync(join(root, skill), { recursive: true, withFileTypes: true })) {
     if (entry.isSymbolicLink()) {
       const path = relative(root, join(entry.parentPath, entry.name));

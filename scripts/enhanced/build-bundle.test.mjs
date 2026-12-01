@@ -1,5 +1,5 @@
 // Seam: the bundle build, run as a process. Tests assert only on exit codes,
-// output and the files written.
+// output and files. What a harness loads is smoke-install.mjs's job.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -147,6 +148,18 @@ test("a symlink inside a skill fails the build", () => {
   assert.match(result.stderr, /skills\/engineering\/alpha\/linked\.md.*symlink/);
 });
 
+for (const linked of ["skills/enhanced/beta", "skills/enhanced"]) {
+  test(`${linked} being a symlinked directory fails the build`, () => {
+    const root = fixtureRepo();
+    renameSync(join(root, linked), join(root, "elsewhere"));
+    symlinkSync(join(root, "elsewhere"), join(root, linked));
+    const { out, result } = buildFixture(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /skills\/enhanced\/beta.*symlink/);
+    assert.equal(existsSync(out), false);
+  });
+}
+
 test("an output directory with content in it is refused and left alone", () => {
   const out = tempDir();
   write(out, "keep.txt", "mine");
@@ -156,7 +169,7 @@ test("an output directory with content in it is refused and left alone", () => {
   assert.deepEqual(readdirSync(out), ["keep.txt"]);
 });
 
-test("the placeholder is hidden from the model in both harnesses", () => {
+test("the placeholder's source carries both invocation flags", () => {
   const dir = join(repo, "skills", "enhanced", "enhanced-placeholder");
   assert.match(readFileSync(join(dir, "SKILL.md"), "utf8"), /^disable-model-invocation: true$/m);
   assert.match(

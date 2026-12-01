@@ -80,8 +80,10 @@ Pinned installs use a ref: Claude Code and Codex both accept `owner/repo@ref`. W
 - *`dist` without tags*: pinning would be possible by commit SHA only. Claude Code documents SHA refs, and neither harness was tested with one.
 - *Tags without a branch*: no install would ever update. Upgrading would mean adding the marketplace again at the new tag.
 
-**Evidence.** Claude Code 2.1.333 and codex-cli 0.172.0, installing into isolated homes from a probe marketplace served by `git http-backend` on localhost. After a second commit and tag were published, running each harness's update command moved a `dist` install to the new content and left a tag install on the old. Whether either harness runs that update on its own was not tested.
+These are rules for whoever publishes. Nothing enforces them yet.
 
-**Not done here.** Nothing publishes `dist` or creates a tag yet. Ticket 18 owns the release gates.
+**Evidence** ([method](../../.scratch/enhanced-workflows/research/packaging-and-adapters.md#addendum-bundle-ref-probes-2026-12-01)). Claude Code 2.1.333 and codex-cli 0.172.0, installing into isolated homes from a probe marketplace served by `git http-backend` on localhost. After a second commit and tag were published, running each harness's update command moved a `dist` install to the new content and left a tag install on the old. Whether either harness runs that update on its own was not tested.
 
-**Also settled by the first slice.** Both harnesses install the generated bundle from its marketplace entry with no `plugin.json`. Each loads every bundled skill once and leaves the user-invoked ones out of what the model is shown. `scripts/enhanced/smoke-install.mjs` checks this in CI. It installs from a local directory, so installing from the published `dist` ref stays untested until that ref exists.
+**Open.** Nothing publishes `dist` or creates a tag yet. Ticket 18 owns the release gates, but no ticket explicitly covers publishing. Ticket 18 also says the release tag points at the tested commit, while a tag on `dist` points at the generated commit built from it. Publishing has to record the tested source SHA, or that criterion has to be reworded with the user's approval.
+
+**Also settled by the first slice.** Both harnesses install the generated bundle from its marketplace entry with no `plugin.json`. Each loads every bundled skill once and leaves the user-invoked ones out of what the model is shown. The `Enhanced bundle` CI workflow checks this with `scripts/enhanced/smoke-install.mjs`. It installs from a local directory, so installing from the published `dist` ref stays untested until that ref exists.

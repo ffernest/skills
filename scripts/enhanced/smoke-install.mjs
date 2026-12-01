@@ -76,10 +76,10 @@ function textBlocks(messages) {
   );
 }
 
-function assertModelSees(listed, skills, harness) {
-  assert.ok(!listed.includes(PLACEHOLDER), `${harness}: the model can see ${PLACEHOLDER}`);
+function assertModelSees(blocks, skills, harness) {
+  assert.ok(!blocks.join("\n").includes(PLACEHOLDER), `${harness}: the model can see ${PLACEHOLDER}`);
   assert.deepEqual(
-    [...listed].sort(),
+    blocks.flatMap(listedSkills).sort(),
     skills.filter((s) => !s.userInvoked).map((s) => s.name).sort(),
     `${harness}: the model's list is not each model-invoked skill exactly once`,
   );
@@ -130,9 +130,7 @@ async function checkClaude(skills) {
       "claude: the installed plugin does not load each bundled skill exactly once",
     );
 
-    const blocks = await prompt("hi");
-    assertModelSees(blocks.flatMap(listedSkills), skills, "claude");
-    assert.ok(!blocks.join("\n").includes(PLACEHOLDER), `claude: the model can see ${PLACEHOLDER}`);
+    assertModelSees(await prompt("hi"), skills, "claude");
 
     const invoked = await prompt(`/${PLUGIN}:${PLACEHOLDER}`);
     assert.ok(
@@ -185,8 +183,7 @@ async function checkCodex(skills) {
 
   const { stdout } = await run("codex", ["debug", "prompt-input", "hi"], env);
   const blocks = textBlocks(JSON.parse(stdout).filter((item) => item.content));
-  assertModelSees(blocks.flatMap(listedSkills), skills, "codex");
-  assert.ok(!blocks.join("\n").includes(PLACEHOLDER), `codex: the model can see ${PLACEHOLDER}`);
+  assertModelSees(blocks, skills, "codex");
 }
 
 try {

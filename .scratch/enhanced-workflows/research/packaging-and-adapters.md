@@ -78,3 +78,13 @@ Make the first adapter **`claude -p`**, run from a Codex or Antigravity orchestr
 - **Structured output:** there is no `--json-schema` or output-schema flag, so a report schema can only be asked for in the prompt and validated afterwards.
 - **Read-only is not enforced by `--mode plan`:** asked to create a file in plan mode, the model said it was switching to execution mode and wrote the file. `--mode ask` refused the same request in three runs, but that is the model declining, not a sandbox. `--sandbox enabled` restricts shell commands and was not shown to block file edits.
 - **Consequence:** a Cursor adapter must run in an isolated disposable copy and reject any report whose source tree changed, as the design's mutation check (T04) already requires. Cursor ranks below `claude -p` and `codex exec` as a reviewer adapter.
+
+## Addendum: bundle ref probes (2026-12-01)
+
+Claude Code 2.1.333 and codex-cli 0.172.0. The probe marketplace had one entry with a `skills` array and no `plugin.json`, a `dist` branch and a `probe-v1` tag. `git http-backend` served it over HTTP on localhost, with isolated homes and config directories. Claude Code could not clone over git's dumb HTTP protocol ("does not support shallow capabilities"), and `claude plugin marketplace add` rejected a `file://` URL.
+
+- **Added with:** `claude plugin marketplace add <url>#<ref>` and `codex plugin marketplace add <url> --ref <ref>`. The `owner/repo@ref` shorthand was not exercised here; section 2 covers it for Claude Code, and Codex's `--help` documents it.
+- **After a second commit and tag were pushed:** `claude plugin marketplace update` plus `claude plugin update`, and `codex plugin marketplace upgrade`. On `dist`, both installed the new content. On the tag, both kept the old.
+- **Versions:** Claude Code reported the commit SHA as the installed version for a git source with no `version`, and `unknown` for a local directory source. Codex reported `local`.
+- **Native Codex install** of an entry with no `plugin.json` worked: Codex wrote its own `.codex-plugin/plugin.json` into its cache.
+
