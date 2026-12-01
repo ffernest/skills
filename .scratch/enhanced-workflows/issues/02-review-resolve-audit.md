@@ -4,22 +4,21 @@
 
 **Blocked by:** 01 (Bundle tracer: generated downstream bundle with one placeholder skill)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] `review-resolve` is user-invoked with both flags, and a CI check that names it fails unless it has both; `independent-review` and `acceptance-audit` are model-invoked
 - [x] Audit mode leaves every ticket file and all source files byte-for-byte unchanged
 - [x] A dirty working tree is refused unless a clean isolated snapshot can be made; uncommitted changes are never discarded
 - [x] The report records branch, target SHA, requested reviewer and model, and per-criterion results with evidence; branch and SHA never appear in the ticket
-- [ ] UNVERIFIED is reported when tests cannot run, and is never counted as PASS or FAIL
-- [ ] SUPERSEDED is only reported with a cited committed decision (the spec or an ADR)
+- [x] UNVERIFIED is reported when tests cannot run, and is never counted as PASS or FAIL
+- [x] SUPERSEDED is only reported with a cited committed decision (the spec or an ADR)
 - [x] A legacy resolved ticket with no history or worktree can be audited (design T09)
 - [x] Helper CLI tests run in CI against fixture repos, using a mock adapter that returns canned reports (T12, T13)
 
 ## Comments
 
-2026-12-01, `/implement-spec` run, integration branch `enhanced-workflows-02-06` at 2fbc5c2. The code is merged. Ticked criteria were checked against CLI and build tests (321 pass locally on macOS; the CI workflow has not run on GitHub). The ticket stays open on two criteria that need the user's decision:
+2026-12-01, `/implement-spec` run, integration branch `enhanced-workflows-02-06` at 15eb0ce. All criteria are ticked, checked against CLI and build tests (324 pass locally on macOS; the CI workflow has not run on GitHub). Limits:
 
-- **UNVERIFIED when tests cannot run:** the CLI records UNVERIFIED correctly, but accepts a PASS that lists no tests and cannot tell whether a listed test ran. In one live `claude -p` run, whose reviewer cannot run commands, the report listed a manual inspection as a `passed` test and a search as a `failed` one.
-- **SUPERSEDED only with a cited approved decision:** the CLI requires a quote from the spec or a committed ADR. It does not check that the decision was approved, or the ADR's status.
-
-No real internal-mode (native subagent) audit has been run.
+- **Test outcomes are the reviewer's own claim.** Per ADR 1000's 2026-12-01 update, the reviewer runs commands itself. Two live `claude -p` audits on a throwaway repo showed it running a real passing and a real failing test. The CLI cannot check that a listed test was run. The `UNVERIFIED` path is covered by canned reports, not a live run where tests could not start.
+- **SUPERSEDED** now means a quote from the committed spec or a committed ADR, per the same update.
+- **No real internal-mode (native subagent) audit has been run.** That path is covered by hand-written reports and unverified skill text.
