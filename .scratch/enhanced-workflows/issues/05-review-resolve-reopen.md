@@ -4,12 +4,12 @@
 
 **Blocked by:** 02 (`review-resolve --mode audit` on one ticket with an internal reviewer)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A resolved ticket with a FAIL criterion is set to `ready-for-agent` with only that criterion unticked; the rest of the file is unchanged (design T14)
-- [ ] A ticket with no defects keeps its resolved status
-- [ ] An open ticket is never closed by reopen mode
-- [ ] Ambiguous requirements set `needs-info`
-- [ ] A resolved ticket whose only problems are UNVERIFIED criteria keeps its status and the report says verification is blocked (T12)
-- [ ] A requirement replaced by an approved, cited decision does not trigger a reopen (T11)
-- [ ] Both status line forms are covered by helper CLI tests
+- [x] A resolved ticket with a FAIL criterion is set to `ready-for-agent` with only that criterion unticked; the rest of the file is unchanged (design T14)
+- [x] A ticket with no defects keeps its resolved status
+- [x] An open ticket is never closed by reopen mode
+- [x] Ambiguous requirements set `needs-info`
+- [x] A resolved ticket whose only problems are UNVERIFIED criteria keeps its status and the report says verification is blocked (T12)
+- [x] A requirement replaced by an approved, cited decision does not trigger a reopen (T11)
+- [x] Both status line forms are covered by helper CLI tests

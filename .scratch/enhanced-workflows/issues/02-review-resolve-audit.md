@@ -6,11 +6,20 @@
 
 **Status:** ready-for-agent
 
-- [ ] `review-resolve` is user-invoked with both flags, and a CI check that names it fails unless it has both; `independent-review` and `acceptance-audit` are model-invoked
-- [ ] Audit mode leaves every ticket file and all source files byte-for-byte unchanged
-- [ ] A dirty working tree is refused unless a clean isolated snapshot can be made; uncommitted changes are never discarded
-- [ ] The report records branch, target SHA, requested reviewer and model, and per-criterion results with evidence; branch and SHA never appear in the ticket
+- [x] `review-resolve` is user-invoked with both flags, and a CI check that names it fails unless it has both; `independent-review` and `acceptance-audit` are model-invoked
+- [x] Audit mode leaves every ticket file and all source files byte-for-byte unchanged
+- [x] A dirty working tree is refused unless a clean isolated snapshot can be made; uncommitted changes are never discarded
+- [x] The report records branch, target SHA, requested reviewer and model, and per-criterion results with evidence; branch and SHA never appear in the ticket
 - [ ] UNVERIFIED is reported when tests cannot run, and is never counted as PASS or FAIL
 - [ ] SUPERSEDED is only reported with a cited approved decision
-- [ ] A legacy resolved ticket with no history or worktree can be audited (design T09)
-- [ ] Helper CLI tests run in CI against fixture repos, using a mock adapter that returns canned reports (T12, T13)
+- [x] A legacy resolved ticket with no history or worktree can be audited (design T09)
+- [x] Helper CLI tests run in CI against fixture repos, using a mock adapter that returns canned reports (T12, T13)
+
+## Comments
+
+2026-12-01, `/implement-spec` run, integration branch `enhanced-workflows-02-06` at 2fbc5c2. The code is merged. Ticked criteria were checked against CLI and build tests (321 pass locally on macOS; the CI workflow has not run on GitHub). The ticket stays open on two criteria that need the user's decision:
+
+- **UNVERIFIED when tests cannot run:** the CLI records UNVERIFIED correctly, but accepts a PASS that lists no tests and cannot tell whether a listed test ran. In one live `claude -p` run, whose reviewer cannot run commands, the report listed a manual inspection as a `passed` test and a search as a `failed` one.
+- **SUPERSEDED only with a cited approved decision:** the CLI requires a quote from the spec or a committed ADR. It does not check that the decision was approved, or the ADR's status.
+
+No real internal-mode (native subagent) audit has been run.

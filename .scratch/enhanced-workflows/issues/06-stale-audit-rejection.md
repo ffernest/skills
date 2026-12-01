@@ -4,9 +4,9 @@
 
 **Blocked by:** 05 (`review-resolve --mode reopen`)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Concurrent audit reviewers in one run examine the same pinned snapshot (design T18)
-- [ ] If HEAD moves or a ticket or spec changes between audit and mutation, the results are invalidated and no ticket is changed
-- [ ] Two concurrent report writes never corrupt each other
-- [ ] Each case is covered by helper CLI tests
+- [x] Concurrent audit reviewers in one run examine the same pinned snapshot (design T18)
+- [x] If HEAD moves or a ticket or spec changes between audit and mutation, the results are invalidated and no ticket is changed
+- [x] Two concurrent report writes never corrupt each other
+- [x] Each case is covered by helper CLI tests
