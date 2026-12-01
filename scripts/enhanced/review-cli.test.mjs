@@ -522,6 +522,45 @@ Some prose that is not part of any criterion.
   ]);
 });
 
+test("a line that opens with an inline code span starts no code fence", () => {
+  const body = `**Status:** resolved
+
+- [ ] the suite passes:
+  \`\`\`npm test\`\`\` must be green
+- [ ] second criterion
+- [ ] third criterion
+`;
+  assert.deepEqual(criteriaOf(body), [
+    { id: "AC1", text: "the suite passes: ```npm test``` must be green" },
+    { id: "AC2", text: "second criterion" },
+    { id: "AC3", text: "third criterion" },
+  ]);
+});
+
+test("only a bare fence of the same kind and length closes a code fence", () => {
+  const body = `**Status:** resolved
+
+\`\`\`\`markdown
+\`\`\`
+- [ ] still the example
+\`\`\`\` js
+- [ ] still the example
+~~~~
+- [ ] still the example
+\`\`\`\`\`  
+- [ ] first criterion
+
+~~~ a \`tilde\` fence may say anything
+- [ ] another example
+~~~
+- [ ] second criterion
+`;
+  assert.deepEqual(criteriaOf(body), [
+    { id: "AC1", text: "first criterion" },
+    { id: "AC2", text: "second criterion" },
+  ]);
+});
+
 test("an Acceptance criteria section is the only source of criteria when present", () => {
   const body = `## What to build
 
