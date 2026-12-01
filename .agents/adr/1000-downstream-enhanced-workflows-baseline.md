@@ -35,3 +35,30 @@ Downstream ADRs are numbered from 1000 so they never collide with upstream's seq
 - Claude Code 2.1.333 loads a committed `CLAUDE.local.md` in this repo alongside `CLAUDE.md`.
 - Antigravity CLI 1.5.21 loads `AGENTS.md` and `GEMINI.md` (including the symlink), discovers workspace `.agents/skills/` and global `~/.agents/skills/`, hides `disable-model-invocation: true` skills from the model while still running them as `/name` in print mode, and honours `--json-schema` with a `structured_output` field. Its JSON output carries no model identity, so the reviewer's model is self-reported only.
 - Codex 0.172.0 loads `AGENTS.override.md` in place of `AGENTS.md`.
+
+## Update, 2026-12-01: adapters, bundle layout and fresh contexts
+
+Evidence: [`.scratch/enhanced-workflows/research/packaging-and-adapters.md`](../../.scratch/enhanced-workflows/research/packaging-and-adapters.md).
+
+### External reviewer adapter order
+
+1. **`claude -p`** first: `--model <full-id> --output-format json --json-schema <file> --permission-mode dontAsk --disallowedTools "Bash Edit Write NotebookEdit Agent" --no-session-persistence`, under an external timeout, in a pinned checkout. It is the only route with schema-enforced output and server-side model evidence (`modelUsage`). Always pass a full model ID: under plan mode the `haiku` alias ran a Sonnet model. Reject a report whose `modelUsage` names a different model, and deny `Agent` as well as the write tools, because a reviewer denied `Write` tried to write through a subagent.
+2. **`codex exec`** second, for a non-Claude reviewer: `-m <id> -s read-only --ephemeral --output-schema <file> -o <file>`. The sandbox blocked writes and the schema is enforced, but the model is recorded as requested, not verified.
+3. **Cursor (`cursor-agent -p`) and Antigravity (`agy -p`)** are not reviewer adapters yet. Neither reports the model that ran. Cursor has no schema flag, and its `--mode plan` wrote a file when asked to. `agy`'s structured output contradicted its own prose in one run.
+
+Every adapter, whatever its read-only flags, runs against an isolated copy and has its report rejected if the source tree changed (design test T04). No adapter claims a verified model unless the host returns server-side evidence of it.
+
+### Generated bundle layout
+
+The generated distribution is a directory of real copied skill folders (no symlinks) plus downstream-owned manifests, built from a tested commit:
+
+- **Claude Code and Codex:** a `.claude-plugin/marketplace.json` entry under the downstream identity, carrying the `skills` array itself with no `plugin.json`. Claude Code treats such an entry as the whole manifest, so `strict` is not needed. Codex reads the same marketplace file.
+- **Antigravity:** a native `.antigravity-plugin/plugin.json`, and, for a marketplace route, a release zip of the bundle with a `sha256`, because Antigravity marketplace entries accept only archive sources and do not convert Claude plugins.
+- **Cursor:** `.cursor-plugin/plugin.json`, or skills.sh, to be verified in S0.
+
+Pinned installs use a ref: Claude Code and Codex both accept `owner/repo@ref`. Which ref carries the generated bundle (a `dist` branch, or tags on `main`) is decided in S0, because the generated root manifests must not collide with upstream's on any branch that merges `upstream-sync`.
+
+### Fresh contexts and invocation flags
+
+- Codex's v2 `spawn_agent` defaults `fork_turns` to `all`, so the subagent inherits the parent's history. Every downstream skill that dispatches a Codex subagent asks for `fork_turns: "none"` (v1: omit `fork_context`), as the fresh-context rule in `CLAUDE.md` requires.
+- Codex ignores `disable-model-invocation` and Claude Code ignores `allow_implicit_invocation`, both verified. Every user-invoked downstream skill carries both flags.
