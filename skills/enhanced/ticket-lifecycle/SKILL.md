@@ -18,7 +18,7 @@ The CLI is `scripts/cli.mjs` in the `independent-review` skill's folder; call th
 The audit holds only for the branch, HEAD, ticket and spec it pinned, so reopen straight after recording. Any commit, including one that only adds the reports, voids it.
 
 - A `FAIL` unticks that criterion, and takes a `resolved` ticket to `ready-for-agent`.
-- An ambiguity takes a `resolved` or `ready-for-agent` ticket to `needs-info`, ahead of `ready-for-agent`.
+- An ambiguity takes the ticket to `needs-info`, ahead of `ready-for-agent`.
 - `PASS`, `SUPERSEDED` and an `UNVERIFIED` with no ambiguity change nothing.
 - An open ticket otherwise keeps its status, and a `wontfix` ticket is left untouched.
 

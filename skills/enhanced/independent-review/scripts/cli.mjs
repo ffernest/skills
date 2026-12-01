@@ -25,9 +25,10 @@
 //   reopen --run-dir <dir>
 //       Applies the run's recorded audit to its ticket, once every review of
 //       the run is recorded. A FAIL from any of them unticks that criterion and
-//       takes a resolved ticket to ready-for-agent. An ambiguity takes a
-//       resolved or ready-for-agent ticket to needs-info. Only the status value
-//       and those checkbox marks change. It never ticks a box or sets resolved.
+//       takes a resolved ticket to ready-for-agent. An ambiguity takes the
+//       ticket to needs-info. A wontfix ticket is left alone. Only the status
+//       value and those checkbox marks change. It never ticks a box or sets
+//       resolved.
 //       Immediately before writing, it checks that the branch and HEAD, the
 //       ticket and the spec are still as the audit pinned them. If any moved,
 //       it blocks as stale-audit and changes nothing.

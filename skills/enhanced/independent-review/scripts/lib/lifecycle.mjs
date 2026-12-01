@@ -52,9 +52,9 @@ const distinct = (values) => [...new Set(values)];
 
 /**
  * The status the audit leaves the ticket in, and which criteria it disproved.
- * An unclear requirement goes back to the user: from `resolved`, and from the
- * queue an agent would pick it up from. A defect alone reopens only `resolved`,
- * since every other status already says the ticket is not done.
+ * An unclear requirement goes back to the user, whatever stage the ticket is at.
+ * A defect alone reopens only `resolved`, since every other status already says
+ * the ticket is not done.
  */
 function decide(before, criteria) {
   // Closed as not planned, so there is nothing to reopen or correct.
@@ -65,7 +65,7 @@ function decide(before, criteria) {
     .filter((c) => c.ambiguity !== null)
     .map(({ id, ambiguity }) => ({ id, question: ambiguity }));
   let after = before;
-  if (questions.length > 0 && ["resolved", "ready-for-agent"].includes(before)) {
+  if (questions.length > 0) {
     after = "needs-info";
   } else if (failed.length > 0 && before === "resolved") {
     after = "ready-for-agent";

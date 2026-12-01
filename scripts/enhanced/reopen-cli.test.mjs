@@ -313,19 +313,29 @@ test("a FAIL beside an ambiguity is unticked, and the ticket waits on needs-info
   assert.deepEqual(bytes, Buffer.from(expected));
 });
 
-test("an ambiguity takes a ready-for-agent ticket out of the agents' queue", () => {
-  const { json } = reopened(openTicket("ready-for-agent"), [PASS, PASS, AMBIGUOUS]);
-  assert.deepEqual(json.status, { before: "ready-for-agent", after: "needs-info" });
-});
-
-for (const status of ["needs-triage", "ready-for-human", "claimed", "wontfix"]) {
-  test(`an ambiguity leaves a ${status} ticket's status alone`, () => {
+for (const status of [
+  "needs-triage",
+  "needs-info",
+  "ready-for-agent",
+  "ready-for-human",
+  "claimed",
+]) {
+  test(`an ambiguity sets a ${status} ticket to needs-info`, () => {
     const ticket = openTicket(status);
     const { json, bytes } = reopened(ticket, [PASS, PASS, AMBIGUOUS]);
-    assert.deepEqual(json.status, { before: status, after: status });
-    assert.deepEqual(bytes, Buffer.from(ticket));
+    assert.deepEqual(json.status, { before: status, after: "needs-info" });
+    const expected = edited(ticket, [`**Status:** ${status}`, "**Status:** needs-info"]);
+    assert.deepEqual(bytes, Buffer.from(expected));
   });
 }
+
+test("an ambiguity leaves a wontfix ticket alone", () => {
+  const ticket = openTicket("wontfix");
+  const { json, bytes } = reopened(ticket, [PASS, PASS, AMBIGUOUS]);
+  assert.deepEqual(json.status, { before: "wontfix", after: "wontfix" });
+  assert.deepEqual(json.questions, []);
+  assert.deepEqual(bytes, Buffer.from(ticket));
+});
 
 test("unverified criteria alone keep a resolved ticket and block verification (T12)", () => {
   const { run, json, bytes } = reopened(RESOLVED, [PASS, UNVERIFIED, PASS]);
