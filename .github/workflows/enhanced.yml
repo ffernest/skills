@@ -47,3 +47,10 @@ jobs:
 
       - name: Install into isolated homes
         run: node scripts/enhanced/smoke-install.mjs
+
+      # The skills.sh route into a disposable workspace, then an upgrade and a
+      # rollback. Antigravity's checks (`agy` installs by an unpinned curl | bash)
+      # and the logged-in Cursor and Antigravity checks run on a person's machine:
+      # see docs/enhanced-compatibility-matrix.md.
+      - name: Install into a Cursor workspace through skills.sh
+        run: node scripts/enhanced/smoke-native.mjs cursor-skills
