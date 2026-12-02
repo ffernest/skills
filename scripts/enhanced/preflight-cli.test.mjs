@@ -302,6 +302,23 @@ test("the run's own writes to a ticket, its status and its ticks, do not stale t
   assert.equal(check(repo).status, 0);
 });
 
+test("a status the developer changed since pre-flight stales the plan, whatever the ticket says", () => {
+  for (const status of ["needs-info", "wontfix", "ready-for-human"]) {
+    const repo = planned();
+    write(repo, path("03-three"), ticket("03", { status }));
+    const result = check(repo);
+    blocked(result, "plan-stale");
+    assert.deepEqual(result.json.details, [`03-three is ${status} now, and was ready-for-agent at pre-flight`]);
+  }
+});
+
+test("a ticket that was blocked by its status at pre-flight and is ready now has no seams, so the plan is stale", () => {
+  const repo = repoWith(feature({ [path("03-three")]: ticket("03", { status: "needs-info" }) }));
+  planOk(repo, answers({ tickets: answers().tickets.slice(0, 2) }));
+  write(repo, path("03-three"), ticket("03"));
+  blocked(check(repo), "plan-stale");
+});
+
 test("a new blocker line is a change to the ticket", () => {
   const repo = planned();
   write(repo, path("03-three"), ticket("03", { blockedBy: "02" }));

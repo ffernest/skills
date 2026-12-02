@@ -14,6 +14,7 @@ import { assertGraph, authorisable, isClosed, loadFeature, needsSeams, requireme
 import { jsonText, sha256 } from "./run.mjs";
 import { schemaErrors } from "./schema.mjs";
 import { assertNoSecrets } from "./secrets.mjs";
+import { STATUS } from "./ticket.mjs";
 
 const planPath = (featureDir) => join(featureDir, "reviews", "spec", "run-plan.json");
 
@@ -177,6 +178,10 @@ function staleness(plan, { repo, located, tickets, config }) {
     const before = planned.get(ticket.id);
     if (!before) reasons.push(`${ticket.id} was added since pre-flight`);
     else if (before.sha256 !== requirementsHash(ticket.source)) reasons.push(`${ticket.id} changed since pre-flight`);
+    // The run's own write is `resolved`. Any other move changes what the plan owes the ticket.
+    else if (ticket.status !== before.status && ticket.status !== STATUS.resolved) {
+      reasons.push(`${ticket.id} is ${ticket.status} now, and was ${before.status} at pre-flight`);
+    }
   }
   for (const { id } of plan.tickets) {
     if (!tickets.some((ticket) => ticket.id === id)) reasons.push(`${id} was removed since pre-flight`);
