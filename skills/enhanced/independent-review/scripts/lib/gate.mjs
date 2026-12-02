@@ -402,7 +402,7 @@ export function gateStatus({ ticket }) {
 }
 
 /** One mandatory check, run by the CLI itself so its verdict is not a claim. */
-async function runCheck(repo, command) {
+export async function runCheck(repo, command) {
   const result = await runProcess(["sh", "-c", command], { cwd: repo, timeoutMs: CHECK_TIMEOUT_MS });
   const tail = (result.stdout + result.stderr).trim().slice(-OUTPUT_TAIL);
   let status = result.status === 0 ? "passed" : "failed";

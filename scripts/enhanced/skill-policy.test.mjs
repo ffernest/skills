@@ -40,7 +40,7 @@ test("no model-invoked skill carries an approval command", () => {
 
 // Each user-invoked orchestrator that runs the bounded loop hands the user's
 // decisions to the user, so each carries the approval commands.
-for (const name of ["review-resolve", "implement-reviewed"]) {
+for (const name of ["review-resolve", "implement-reviewed", "review-resolve-spec"]) {
   test(`the user-invoked ${name} asks for each kind of approval`, () => {
     const { text, userInvoked } = skills().find((skill) => skill.name === name);
     assert.equal(userInvoked, true);
@@ -119,10 +119,13 @@ const CLI = join(enhanced, "independent-review", "scripts", "cli.mjs");
 test("every spec command a skill names is one the helper CLI has", () => {
   const named = new Set(
     skills().flatMap(({ text }) =>
-      [...text.matchAll(/`(prepare-spec|spec-status|reopen-spec|create-ticket)[ `]/g)].map((m) => m[1]),
+      [...text.matchAll(/`(prepare-spec|spec-status|reopen-spec|create-ticket|spec-repair-status|spec-close)[ `]/g)].map((m) => m[1]),
     ),
   );
-  assert.deepEqual([...named].sort(), ["create-ticket", "prepare-spec", "reopen-spec", "spec-status"]);
+  assert.deepEqual(
+    [...named].sort(),
+    ["create-ticket", "prepare-spec", "reopen-spec", "spec-close", "spec-repair-status", "spec-status"],
+  );
   const unknown = [...named].filter((command) => {
     const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
     return /unknown command/.test(JSON.parse(stdout).message);

@@ -67,6 +67,30 @@
 //       Creates the ticket a spec audit's gap proposed, as a ready-for-agent
 //       ticket in the format `to-tickets` writes, and records the user's words in
 //       approvals.json beside the reviews. Only a user-invoked skill asks for it.
+//   spec-repair-status --run-dir <baseline-run-dir>
+//       Read only, for a repair of a spec. The baseline is the spec audit the
+//       repair began from. Lists the tickets that audit reopened (read from the
+//       tickets as it pinned them) in dependency order, and with each ticket's
+//       own gate (gate-close) as it stands since that audit: `next` may be
+//       repaired now, `waiting` follows a ticket not yet repaired, `blocked`
+//       ended its gate BLOCKED or FAILED, and `paused` follows a blocked one.
+//       Tickets that were open already and fail are named under notRepaired, and
+//       tickets with a question for the user under awaitingUser. Refuses a cycle
+//       among the tickets to repair (dependency-cycle). Changes nothing.
+//   spec-close --run-dir <baseline-run-dir> --audit <run-dir> [--check <command>]...
+//       The completion gate of a spec repair. --audit is a spec audit
+//       (prepare-spec) of the integrated HEAD, taken after the repairs, which
+//       must follow the baseline. COMPLETE needs: every reopened ticket resolved
+//       by its own gate since the baseline, the re-audit fresh and clean (no
+//       failed or unverified criterion, no blocking gap), every repaired ticket
+//       and every dependant of one and every ticket a baseline gap named
+//       verified in it, a tree with no uncommitted change besides reports, and
+//       every mandatory check (config qualityGates plus each --check) passing,
+//       which the CLI runs itself. COMPLETE_WITH_WARNINGS is the same with an
+//       advisory gap or a ticket that closed with warnings. Writes CLOSE.json
+//       and CLOSE.md beside the re-audit. Changes no ticket. Exits 0 on a
+//       completing outcome, 3 on BLOCKED and 1 on FAILED, printing the whole
+//       summary each time.
 //
 //   gate-round --ticket <path> --audit <run-dir> [--change <run-dir>]
 //       Takes in one review round: the recorded acceptance audit and, when the
@@ -133,6 +157,7 @@ import { gateApprove, gateClose, gateDisposition, gateRound, gateStatus } from "
 import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
+import { specClose, specRepairStatus } from "./lib/spec-repair.mjs";
 
 const COMMANDS = {
   prepare: {
@@ -150,6 +175,8 @@ const COMMANDS = {
   "spec-status": { handler: specStatus, required: ["run-dir"] },
   "reopen-spec": { handler: reopenSpec, required: ["run-dir"] },
   "create-ticket": { handler: createTicket, required: ["run-dir", "gap", "statement"] },
+  "spec-repair-status": { handler: specRepairStatus, required: ["run-dir"] },
+  "spec-close": { handler: specClose, required: ["run-dir", "audit"], repeatable: ["check"] },
   run: { handler: run, required: ["run-dir"], optional: ["review", "adapters-dir"] },
   record: { handler: record, required: ["run-dir"], optional: ["review"] },
   reopen: { handler: reopen, required: ["run-dir"] },

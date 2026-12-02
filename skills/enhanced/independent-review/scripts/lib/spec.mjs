@@ -139,7 +139,7 @@ export function prepareSpec({ spec, isolate = false }) {
 }
 
 /** A spec run, with every review of it opened. */
-function openSpecRun(runDir) {
+export function openSpecRun(runDir) {
   const run = openRun(runDir);
   const reviews = run.reviewIds.map((reviewId) => openReview(run, reviewId));
   const wide = reviews.find(({ request }) => request.operation === "spec-audit");
@@ -206,8 +206,16 @@ function proposalFile(number, { title, whatToBuild, blockedBy, criteria }, featu
   };
 }
 
+/** Every ticket `id` waits for, directly or through others: the set holds `id` itself when a cycle returns to it. */
+export function blockersBehind(blockers, id, seen = new Set()) {
+  for (const blocker of blockers.get(id) ?? []) {
+    if (!seen.has(blocker)) blockersBehind(blockers, blocker, seen.add(blocker));
+  }
+  return seen;
+}
+
 /** What the recorded reviews of a spec run say, and what applying it would do to each ticket. */
-function assess({ repository, wide, audits }) {
+export function assess({ repository, wide, audits }) {
   const wideRecord = recordedReport(wide);
   const results = audits.map((review) => {
     const report = recordedReport(review);
@@ -235,12 +243,7 @@ function assess({ repository, wide, audits }) {
   const reopen = results
     .filter(({ status }) => status.before === STATUS.resolved && status.after === STATUS.readyForAgent)
     .map(({ ticket }) => ticket);
-  const behind = (id, seen = new Set()) => {
-    for (const blocker of blockers.get(id) ?? []) {
-      if (!seen.has(blocker)) behind(blocker, seen.add(blocker));
-    }
-    return seen;
-  };
+  const behind = (id) => blockersBehind(blockers, id);
   const reassessed = order.flatMap((id) => {
     const via = order.filter((other) => other !== id && reopen.includes(other) && behind(id).has(other));
     if (via.length === 0) return [];
@@ -382,7 +385,7 @@ export function specStatus({ "run-dir": runDir }) {
  * spec and, unless `ticketsToo` is false, of every ticket. Nothing is changed
  * once any of them has moved on.
  */
-function requireFresh({ repository, wide, audits }, { ticketsToo = true } = {}) {
+export function requireFresh({ repository, wide, audits }, { ticketsToo = true } = {}) {
   const { request } = wide;
   const moved = [];
   const { branch, targetSha } = pinHead(repository);
