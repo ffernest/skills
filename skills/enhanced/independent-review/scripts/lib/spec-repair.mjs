@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { loadConfig } from "./config.mjs";
 import { writeAtomically } from "./files.mjs";
 import { OUTCOME, resolves } from "./gate-outcome.mjs";
-import { runCheck } from "./gate.mjs";
+import { oneLine, runCheck } from "./gate.mjs";
 import { isAncestor, pinHead, repositoryRoot, uncommittedPaths } from "./git.mjs";
 import { readLedger } from "./ledger.mjs";
 import { decide, distinct } from "./lifecycle.mjs";
@@ -20,7 +20,6 @@ import { jsonText } from "./run.mjs";
 import { assess, blockersBehind, openSpecRun, requireFresh } from "./spec.mjs";
 import { STATUS, locateTicket, readTicket, statusLine } from "./ticket.mjs";
 
-const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 const time = (iso) => Date.parse(iso);
 
 /** The command's repository, which must be the one the run was prepared in. */

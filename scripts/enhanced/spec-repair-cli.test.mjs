@@ -237,11 +237,14 @@ test("a gap that does not block is advisory: COMPLETE_WITH_WARNINGS, and it is n
   const baseline = reopened(repo, { ...ALL_PASS, "01-greet": [PASS, FAIL] });
   repair(repo, "01-greet");
 
-  const advisory = { ...GAP, severity: "minor", blocking: false };
+  const advisory = { ...GAP, severity: "minor", blocking: false, evidence: "shout(<b>greet()</b>) throws." };
   const result = close(repo, baseline, audited(repo, ALL_PASS, { gaps: [advisory] }), "true");
   assert.equal(result.status, 0, JSON.stringify(result.json, null, 2));
   assert.equal(result.json.outcome, "COMPLETE_WITH_WARNINGS");
   assert.deepEqual(result.json.advisory.map(({ id }) => id), ["GAP-001"]);
+  const markdown = readFileSync(result.json.closeMarkdown, "utf8");
+  assert.ok(markdown.includes("shout(&lt;b>greet()"), "reviewer text cannot open a tag in the rendered report");
+  assert.ok(!markdown.includes("<b>"));
 });
 
 test("a ticket that never went through its gate is not repaired, however well the re-audit goes", () => {

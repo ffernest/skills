@@ -535,7 +535,7 @@ export function gateClose({ ticket, check = [] }) {
   });
 }
 
-const oneLine = (text) => String(text).replace(/\s+/g, " ").trim().replaceAll("<", "&lt;");
+export const oneLine = (text) => String(text).replace(/\s+/g, " ").trim().replaceAll("<", "&lt;");
 
 function renderSummary(s) {
   const bullets = (items, show) => (items.length === 0 ? ["- none"] : items.map((i) => `- ${show(i)}`));
