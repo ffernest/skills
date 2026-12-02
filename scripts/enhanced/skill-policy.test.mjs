@@ -3,7 +3,8 @@
 // carry the command that records one, and the user-invoked orchestrator that
 // asks the user must.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -37,15 +38,88 @@ test("no model-invoked skill carries an approval command", () => {
   assert.deepEqual(offenders, []);
 });
 
-test("the user-invoked review-resolve asks for each kind of approval", () => {
-  const { text, userInvoked } = skills().find(({ name }) => name === "review-resolve");
-  assert.equal(userInvoked, true);
-  for (const kind of ["waiver", "deferral", "extension"]) {
-    assert.match(text, new RegExp(`gate-approve[^\\n]*--kind ${kind}`));
-  }
-});
+// Each user-invoked orchestrator that runs the bounded loop hands the user's
+// decisions to the user, so each carries the approval commands.
+for (const name of ["review-resolve", "implement-reviewed"]) {
+  test(`the user-invoked ${name} asks for each kind of approval`, () => {
+    const { text, userInvoked } = skills().find((skill) => skill.name === name);
+    assert.equal(userInvoked, true);
+    for (const kind of ["waiver", "deferral", "extension"]) {
+      assert.match(text, new RegExp(`gate-approve[^\\n]*--kind ${kind}`));
+    }
+  });
+}
 
 test("the loop's skill tells the model it approves nothing", () => {
   const { text } = skills().find(({ name }) => name === "review-and-resolve");
   assert.match(text, /You approve nothing/);
+});
+
+const root = join(here, "..", "..", "skills");
+
+/** Every skill of every bucket, upstream's included, with whether only the user can reach it. */
+function allSkills() {
+  return readdirSync(root, { withFileTypes: true })
+    .filter((bucket) => bucket.isDirectory())
+    .flatMap((bucket) =>
+      readdirSync(join(root, bucket.name), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(root, bucket.name, entry.name, "SKILL.md"))
+        .filter((path) => existsSync(path))
+        .map((path) => {
+          const meta = parse(readFileSync(path, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)[1]);
+          return { name: meta.name, userInvoked: meta["disable-model-invocation"] === true };
+        }),
+    );
+}
+
+/** The skills a skill's steps tell the model to call through the Skill tool. */
+const skillCalls = (text) =>
+  [...text.matchAll(/Skill tool (?:with|twice, for) [`"]([a-z-]+)[`"]/g)].map((match) => match[1]);
+
+test("no skill tells the model to call a user-invoked skill, upstream's implement included", () => {
+  const userInvoked = new Set(allSkills().filter((s) => s.userInvoked).map((s) => s.name));
+  assert.ok(userInvoked.has("implement"), "upstream's implement should read as user-invoked");
+  const offenders = skills().flatMap(({ name, text }) =>
+    skillCalls(text)
+      .filter((called) => userInvoked.has(called))
+      .map((called) => `${name} calls ${called}`),
+  );
+  assert.deepEqual(offenders, []);
+});
+
+test("every skill a skill calls exists", () => {
+  const known = new Set(allSkills().map((s) => s.name));
+  const missing = skills().flatMap(({ name, text }) =>
+    skillCalls(text)
+      .filter((called) => !known.has(called))
+      .map((called) => `${name} calls ${called}`),
+  );
+  assert.deepEqual(missing, []);
+});
+
+test("the implement-reviewed orchestrator runs the loop and the upstream skills it reuses", () => {
+  const { text } = skills().find(({ name }) => name === "implement-reviewed");
+  assert.deepEqual(
+    [...new Set(skillCalls(text))].sort(),
+    ["independent-review", "review-and-resolve", "tdd"].sort(),
+  );
+});
+
+const CLI = join(enhanced, "independent-review", "scripts", "cli.mjs");
+
+test("every gate and implement command a skill names is one the helper CLI has", () => {
+  const skillNames = new Set(allSkills().map((s) => s.name));
+  const named = new Set(
+    skills()
+      .flatMap(({ text }) => [...text.matchAll(/`((?:gate|implement)-[a-z]+)[ `]/g)].map((m) => m[1]))
+      .filter((word) => !skillNames.has(word)),
+  );
+  assert.ok(named.has("implement-begin") && named.has("implement-status"));
+  const unknown = [...named].filter((command) => {
+    // A known command asked for nothing says what it needs. An unknown one lists the commands.
+    const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
+    return /unknown command/.test(JSON.parse(stdout).message);
+  });
+  assert.deepEqual(unknown, []);
 });

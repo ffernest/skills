@@ -76,13 +76,13 @@ const summaryOf = (f) => ({
  * What the implementer still owes a finding: an answer to a reviewer's new or
  * returned finding, or the fix of an accepted one.
  */
-function awaiting(finding) {
+export function awaiting(finding) {
   if (finding.state === STATE.accepted) return "fix";
   const last = finding.history.at(-1);
   return finding.state === STATE.open && last.by === "reviewer" ? "disposition" : null;
 }
 
-const roundsLeft = (ledger) => Math.max(0, roundsAllowed(ledger) - ledger.rounds.length);
+export const roundsLeft = (ledger) => Math.max(0, roundsAllowed(ledger) - ledger.rounds.length);
 
 /** A review run whose every review is recorded, with each report read back and checked. */
 function recordedRun(repo, runDir, operation, reviewCount) {

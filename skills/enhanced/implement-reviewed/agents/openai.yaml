@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Reviewed"
+  short_description: "Implement one ticket with independent review and a completion gate"
+policy:
+  allow_implicit_invocation: false

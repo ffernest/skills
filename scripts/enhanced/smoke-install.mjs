@@ -18,9 +18,12 @@ import { parse } from "yaml";
 
 const PLUGIN = "enhanced-engineering-skills";
 const ID = `${PLUGIN}@enhanced-skills`;
-const ORCHESTRATOR = "review-resolve";
-// A sentence found only in its body, never in its description.
-const ORCHESTRATOR_BODY = "Both modes leave source files as they are";
+// Each user-invoked orchestrator, with a sentence found only in its body, never
+// in its description.
+const ORCHESTRATORS = [
+  { name: "review-resolve", body: "`audit` and `reopen` leave source files as they are" },
+  { name: "implement-reviewed", body: "You implement the ticket yourself" },
+];
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;
 
@@ -98,10 +101,9 @@ function textBlocks(messages) {
 }
 
 function assertModelSees(blocks, skills, harness) {
-  assert.ok(
-    !blocks.join("\n").includes(ORCHESTRATOR),
-    `${harness}: the model can see ${ORCHESTRATOR}`,
-  );
+  for (const { name } of ORCHESTRATORS) {
+    assert.ok(!blocks.join("\n").includes(name), `${harness}: the model can see ${name}`);
+  }
   assert.deepEqual(
     blocks.flatMap(listedSkills).sort(),
     skills.filter((s) => !s.userInvoked).map((s) => s.name).sort(),
@@ -156,11 +158,13 @@ async function checkClaude(skills) {
 
     assertModelSees(await prompt("hi"), skills, "claude");
 
-    const invoked = await prompt(`/${PLUGIN}:${ORCHESTRATOR}`);
-    assert.ok(
-      invoked.join("\n").includes(ORCHESTRATOR_BODY),
-      `claude: typing /${PLUGIN}:${ORCHESTRATOR} did not load the skill`,
-    );
+    for (const { name, body } of ORCHESTRATORS) {
+      const invoked = await prompt(`/${PLUGIN}:${name}`);
+      assert.ok(
+        invoked.join("\n").includes(body),
+        `claude: typing /${PLUGIN}:${name} did not load the skill`,
+      );
+    }
   } finally {
     stub.closeAllConnections();
     stub.close();
@@ -217,10 +221,12 @@ try {
     process.env,
   );
   const skills = bundledSkills();
-  assert.ok(
-    skills.some((s) => s.name === ORCHESTRATOR && s.userInvoked),
-    `${ORCHESTRATOR} is missing from the bundle or not user-invoked`,
-  );
+  for (const { name } of ORCHESTRATORS) {
+    assert.ok(
+      skills.some((s) => s.name === name && s.userInvoked),
+      `${name} is missing from the bundle or not user-invoked`,
+    );
+  }
   for (const harness of harnesses) {
     const check = { claude: checkClaude, codex: checkCodex }[harness];
     assert.ok(check, `unknown harness ${harness}`);

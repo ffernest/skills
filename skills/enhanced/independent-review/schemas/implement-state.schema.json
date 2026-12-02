@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run state of one implement-reviewed run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "ticket", "branch", "baseSha", "seams", "checks", "startedAt", "previousRuns"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "ticket": { "type": "string", "minLength": 1 },
+    "branch": { "type": "string", "minLength": 1 },
+    "baseSha": { "type": "string", "minLength": 1 },
+    "seams": { "type": "string", "minLength": 1 },
+    "checks": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "startedAt": { "type": "string", "minLength": 1 },
+    "previousRuns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["baseSha", "endedBy"],
+        "properties": {
+          "baseSha": { "type": "string", "minLength": 1 },
+          "endedBy": { "enum": ["COMPLETE", "COMPLETE_WITH_WARNINGS"] }
+        }
+      }
+    }
+  }
+}

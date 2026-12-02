@@ -23,6 +23,14 @@ The finding lifecycle is OPEN, ACCEPTED, FIXED_PENDING_VERIFICATION, VERIFIED. A
 
 Your caller gives you the ticket path, the **base** the change review compares against (the HEAD from before the work began), the **agreed seams** where the implementer's tests attach, and the mandatory checks to run (the repository's type check and test commands, which `config.qualityGates` may already hold). Without agreed seams, stop and ask your caller: they are the user's to agree. Your caller may also hand you a first audit that is already recorded. It has seen to it that the working tree holds no uncommitted change except the ticket and the reports, since the rounds review the committed HEAD alone.
 
+## Resuming
+
+Start where `gate-status` says the ledger stands, so a run that was interrupted repeats no round:
+
+- With a finding awaiting a disposition or a fix, and HEAD equal to `lastTargetSha`, the round was taken in and only the implementer is owed: go to step 6.
+- With `rounds` 0, or HEAD different from `lastTargetSha` and `roundsLeft` above 0, a round is owed: step 1.
+- With HEAD equal to `lastTargetSha` and nothing awaiting, or `roundsLeft` 0, go to [Close](#close).
+
 ## One round
 
 1. **Room.** `gate-status`. With `roundsLeft` 0, no round can start: go to [Close](#close).

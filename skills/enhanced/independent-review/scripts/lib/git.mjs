@@ -109,6 +109,18 @@ export function changedFiles(repo, mergeBase, head) {
   return files;
 }
 
+/** The commits after `base` up to HEAD, oldest first, that change anything but review reports. */
+export function commitsSince(repo, base) {
+  const args = ["log", "--reverse", "--format=%H%x00%s", `${base}..HEAD`, "--", ...NOT_REPORTS];
+  return git(repo, args, "git-failed", "git log failed.")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, subject] = line.split("\0");
+      return { sha, subject };
+    });
+}
+
 /** Paths with uncommitted changes, apart from review reports. */
 export function uncommittedPaths(repo) {
   const status = git(

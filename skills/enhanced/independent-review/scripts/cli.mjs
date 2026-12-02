@@ -69,6 +69,18 @@
 //       Writes summary.json and summary.md beside the ledger. Exits 0 on a
 //       resolving outcome, 3 on BLOCKED and 1 on FAILED, and prints the whole
 //       summary in each case.
+//   implement-begin --ticket <path> --seams <text> [--check <command>]...
+//       Starts an implementation run of a ready-for-agent ticket: records the
+//       branch, the HEAD it begins at, the seams the user agreed and the
+//       mandatory checks, in implement.json beside the ticket's reports, and
+//       refuses a tree with uncommitted work. Called again, it resumes the run:
+//       nothing is rewritten, and a changed branch or a base the branch no
+//       longer holds is refused. A ticket reopened after the gate resolved it
+//       starts a new run from the current HEAD.
+//   implement-status --ticket <path>
+//       Read only. The run's commits since its base, uncommitted work, rounds,
+//       what awaits an answer, and the phase the run is in: not-begun,
+//       implement, uncommitted, review, remediate, close or done.
 //
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
@@ -93,6 +105,7 @@ import { prepareChange } from "./lib/change.mjs";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
 import { gateApprove, gateClose, gateDisposition, gateRound, gateStatus } from "./lib/gate.mjs";
+import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 
 const COMMANDS = {
@@ -124,6 +137,8 @@ const COMMANDS = {
   },
   "gate-status": { handler: gateStatus, required: ["ticket"] },
   "gate-close": { handler: gateClose, required: ["ticket"], repeatable: ["check"] },
+  "implement-begin": { handler: implementBegin, required: ["ticket", "seams"], repeatable: ["check"] },
+  "implement-status": { handler: implementStatus, required: ["ticket"] },
 };
 
 function parse([name, ...rest]) {

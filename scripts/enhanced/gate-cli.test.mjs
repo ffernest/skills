@@ -8,9 +8,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   TICKET,
+  audit,
   blocked,
   changeReport,
+  changeReview,
   cli,
+  commit,
   fixtureRepo,
   git,
   ok,
@@ -69,34 +72,6 @@ const failing = (overrides = {}) =>
 /** What a reviewer says of each finding it was asked about again. */
 const verdicts = (request, verdict, evidence = "checked the code at HEAD") =>
   request.previousFindings.map(({ key }) => ({ key, verdict, evidence }));
-
-/** One recorded audit of the checked-out HEAD. `build` gets the request. */
-function audit(repo, build = () => report()) {
-  const run = ok(repo, "prepare", "--ticket", TICKET);
-  const request = readJson(run.requestPath);
-  writeFileSync(run.reportPath, replyFor(run, build(request)));
-  ok(repo, "record", "--run-dir", run.runDir);
-  return { ...run, request };
-}
-
-function commit(repo, message, files = { "src/greet.mjs": `export const greet = () => "${message}";\n` }) {
-  for (const [path, text] of Object.entries(files)) write(repo, path, text);
-  // By name: the reports and the ledger are not part of anyone's commit here.
-  git(repo, "add", "--", ...Object.keys(files));
-  git(repo, "commit", "--quiet", "-m", message);
-  return git(repo, "rev-parse", "HEAD");
-}
-
-/** A change review of everything since `base`, both axes clean, recorded. */
-function changeReview(repo, base) {
-  const run = ok(repo, "prepare-change", "--ticket", TICKET, "--base", base, "--cumulative");
-  for (const review of run.reviews) {
-    const clean = changeReport(review.axis);
-    writeFileSync(review.reportPath, replyFor({ ...run, ...review }, clean));
-    ok(repo, "record", "--run-dir", run.runDir, "--review", review.reviewId);
-  }
-  return run;
-}
 
 const gate = (repo, command, ...args) => cli(repo, command, "--ticket", TICKET, ...args);
 const gateOk = (repo, command, ...args) => ok(repo, command, "--ticket", TICKET, ...args);
