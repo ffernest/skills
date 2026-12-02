@@ -10,6 +10,16 @@
 //       asks for the committed HEAD alone. Uncommitted changes are left as they
 //       are. When a run has several reviews, `run` and `record` also take
 //       --review <reviewId>.
+//   prepare-change --ticket <path> --base <ref> [--isolate] [--cumulative]
+//       Prepares a change review: the diff from the merge-base of <ref> and the
+//       checked-out branch's HEAD up to that HEAD, reviewed on two axes by two
+//       reviews, CHANGE-STD (standards) and CHANGE-SPEC (spec), each with its
+//       own snapshot, request and report. `run` and `record` take --review
+//       <reviewId>. An empty diff prints "changeReview": false and prepares
+//       nothing: no review took place. A repair passes the HEAD captured before
+//       it began as <ref> with --cumulative, which refuses a base that HEAD no
+//       longer descends from. Reports under .scratch/*/reviews/ are not part of
+//       the diff. The dirty-tree rule is prepare's.
 //   run --run-dir <dir> [--review <reviewId>] [--adapters-dir <dir>]
 //       external-cli mode: runs the configured adapter under its time limit and
 //       records its report, retrying what another attempt might fix. Nothing is
@@ -52,6 +62,7 @@
 //      A refusal of an attempt adds "attempts", the {reason, details} of each
 //      one so far, and "attemptsLeft". When that is 0 the review is closed.
 import { parseArgs } from "node:util";
+import { prepareChange } from "./lib/change.mjs";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
@@ -62,6 +73,11 @@ const COMMANDS = {
     required: ["ticket"],
     optional: ["reviewers"],
     switches: ["isolate"],
+  },
+  "prepare-change": {
+    handler: prepareChange,
+    required: ["ticket", "base"],
+    switches: ["isolate", "cumulative"],
   },
   run: { handler: run, required: ["run-dir"], optional: ["review", "adapters-dir"] },
   record: { handler: record, required: ["run-dir"], optional: ["review"] },

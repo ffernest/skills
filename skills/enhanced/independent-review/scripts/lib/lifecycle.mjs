@@ -114,6 +114,12 @@ export async function reopen({ "run-dir": runDir }) {
   const run = openRun(runDir);
   // All of a run's reviews are applied together, so none is left to act later.
   const reviews = run.reviewIds.map((reviewId) => openReview(run, reviewId));
+  if (reviews.some(({ request }) => request.operation !== "acceptance-audit")) {
+    throw new Blocked(
+      "wrong-operation",
+      "This run is not an acceptance audit. Reopen applies an audit and nothing else.",
+    );
+  }
   // One list, so a FAIL or an ambiguity from any reviewer counts.
   const criteria = reviews.flatMap((review) => recordedReport(review).criteria);
   const { repository } = run;

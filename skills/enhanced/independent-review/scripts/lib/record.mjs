@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
+import { acceptChangeReport, countFindings, renderChangeMarkdown } from "./change-report.mjs";
 import { writeAtomically } from "./files.mjs";
 import { committedBytes } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
@@ -35,10 +36,31 @@ function withoutCopyPath(document) {
   return kept;
 }
 
+// What differs between the operations: how a report is checked, what the record
+// adds to the facts every record carries, how it is shown and counted.
+const OPERATIONS = {
+  "acceptance-audit": {
+    accept: acceptReport,
+    render: renderMarkdown,
+    count: (report) => countResults(report.criteria),
+    facts: (request, report) => ({
+      criteria: request.criteria,
+      verificationBlocked: unverifiedIds(report.criteria),
+    }),
+  },
+  "change-review": {
+    accept: acceptChangeReport,
+    render: renderChangeMarkdown,
+    count: (report) => countFindings(report.findings),
+    facts: ({ baseSha, mergeBase, changedFiles }) => ({ baseSha, mergeBase, changedFiles }),
+  },
+};
+
 /** Checks a reply, then writes its record. */
 export function writeRecord(review, reply, { servedModel, modelEvidence } = NO_EVIDENCE) {
   const { repository, request, files, reportDir, reportJson, attempts } = review;
-  const report = acceptReport(request, reply, pinnedReader(repository, request));
+  const operation = OPERATIONS[request.operation];
+  const report = operation.accept(request, reply, pinnedReader(repository, request));
   const record = {
     schemaVersion: 1,
     runId: request.runId,
@@ -49,7 +71,6 @@ export function writeRecord(review, reply, { servedModel, modelEvidence } = NO_E
     targetSha: request.targetSha,
     ticket: withoutCopyPath(request.ticket),
     spec: withoutCopyPath(request.spec),
-    criteria: request.criteria,
     excludedChanges: request.excludedChanges,
     reviewer: {
       ...request.reviewer,
@@ -61,14 +82,14 @@ export function writeRecord(review, reply, { servedModel, modelEvidence } = NO_E
     ...attempts.current(),
     requestedAt: request.requestedAt,
     recordedAt: new Date().toISOString(),
-    verificationBlocked: unverifiedIds(report.criteria),
+    ...operation.facts(request, report),
     report,
   };
 
   mkdirSync(reportDir, { recursive: true });
   const reportMarkdown = join(reportDir, `${request.reviewId}.md`);
   const text = jsonText(record);
-  writeAtomically(reportMarkdown, renderMarkdown(record));
+  writeAtomically(reportMarkdown, operation.render(record));
   writeAtomically(files.receipt, sha256(text));
   // Last, because the JSON is what says the review is recorded.
   writeAtomically(reportJson, text);
@@ -79,7 +100,7 @@ export function writeRecord(review, reply, { servedModel, modelEvidence } = NO_E
     branch: record.branch,
     targetSha: record.targetSha,
     reviewer: record.reviewer,
-    counts: countResults(report.criteria),
+    counts: operation.count(report),
   };
 }
 

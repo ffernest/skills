@@ -10,8 +10,10 @@ import { envelope, fakeClaude } from "./fixtures/fake-claude.mjs";
 import {
   TICKET,
   blocked,
+  changeReport,
   cli,
   fixtureRepo,
+  git,
   internal,
   prepare,
   readJson,
@@ -99,6 +101,24 @@ test("claude may run commands, is denied the file-editing tools and subagents, a
   assert.deepEqual(args.filter((arg) => loosening.test(arg)), []);
 });
 
+test("a change review through claude -p gets the change schema and instructions, per axis", () => {
+  const repo = fixtureRepo({ config: claudeConfig() });
+  const base = git(repo, "rev-parse", "HEAD");
+  write(repo, "src/greet.mjs", "export const greet = () => 'Hi';\n");
+  git(repo, "commit", "--quiet", "-am", "change greet");
+  const { json: run } = cli(repo, "prepare-change", "--ticket", TICKET, "--base", base);
+  const reply = JSON.parse(replyFor({ ...run, ...run.reviews[1] }, changeReport("spec")));
+  const claude = fakeClaude({ stdout: envelope(MODEL, reply) });
+
+  const { status, json } = claude.run(repo, run, "CHANGE-SPEC");
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+  const [{ args }] = claude.calls();
+  const schema = JSON.parse(valueOf(args, "--json-schema"));
+  assert.equal(schema.properties.operation.const, "change-review");
+  assert.ok(args[1].includes("A change review asks whether the diff"));
+  assert.equal(readJson(json.reportJson).axis, "spec");
+});
+
 test("claude runs non-interactively on the full model ID, in the snapshot, saving no session", () => {
   const { args, cwd, prepared } = oneCall();
   // The prompt follows -p, where no flag that takes a list can swallow it.
@@ -122,7 +142,7 @@ test("claude gets the report schema, the audit instructions, the request and its
   const instructions = readFileSync(readJson(prepared.requestPath).instructionsPath, "utf8");
   assert.ok(instructions.includes("An audit asks what the code does **now**"));
   assert.ok(prompt.includes(instructions.trim()), "the audit instructions, whole");
-  const request = JSON.parse(prompt.match(/<audit_request>\n(.*)\n<\/audit_request>/s)[1]);
+  const request = JSON.parse(prompt.match(/<request>\n(.*)\n<\/request>/s)[1]);
   assert.deepEqual(request, readJson(prepared.requestPath));
 
   // Beyond the snapshot, it may read the requirement copies and nothing else.
@@ -132,7 +152,7 @@ test("claude gets the report schema, the audit instructions, the request and its
 
 test("the prompt tells claude it has a shell in its snapshot, not that it cannot run commands", () => {
   const { args } = oneCall();
-  const [preamble] = args[1].split("<audit_instructions>");
+  const [preamble] = args[1].split("<instructions>");
   assert.match(preamble, /a shell/);
   assert.doesNotMatch(preamble, /cannot run/);
 });

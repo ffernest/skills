@@ -41,11 +41,16 @@ export function openRun(runDir) {
   return { ...readJson(statePath(directory)), runDir: directory };
 }
 
+// The request schema of each operation a run can be for.
+const REQUEST_SCHEMAS = { "acceptance-audit": "audit-request", "change-review": "change-request" };
+
 /** One review of a run: its files, its checked request and where its record goes. */
 export function openReview(run, reviewId) {
   const files = reviewFiles(run.runDir, reviewId);
   const request = readJson(files.request);
-  const errors = schemaErrors("audit-request", request);
+  const errors = Object.hasOwn(REQUEST_SCHEMAS, request?.operation)
+    ? schemaErrors(REQUEST_SCHEMAS[request.operation], request)
+    : ["operation is not one this CLI reviews"];
   if (errors.length > 0) {
     throw new Blocked("request-invalid", "The run's request is damaged. Prepare again.", errors);
   }

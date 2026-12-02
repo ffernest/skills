@@ -1,18 +1,6 @@
 // The commands that prepare a run and get its reviews recorded. Each returns the
 // JSON the CLI prints on success.
-import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import {
   AUDIT_INSTRUCTIONS,
   assertAuthorized,
@@ -23,47 +11,13 @@ import {
 import { attemptLog } from "./attempts.mjs";
 import { loadConfig } from "./config.mjs";
 import { withLock } from "./files.mjs";
-import {
-  cloneSnapshot,
-  committedBytes,
-  pinHead,
-  repositoryRoot,
-  uncommittedPaths,
-} from "./git.mjs";
-import { assertUntouched, takeBaseline } from "./integrity.mjs";
+import { assertUntouched } from "./integrity.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
+import { SHIPPED_ADAPTERS, commonRequest, createRun, pinRepository, writeReviews } from "./pinning.mjs";
 import { writeRecord } from "./record.mjs";
-import { openReview, openRun, reviewFiles, saveRun, sha256, writeJson } from "./run.mjs";
+import { openReview, openRun, reviewFiles } from "./run.mjs";
 import { schemaPath } from "./schema.mjs";
 import { SECRET_REASON, assertNoSecrets } from "./secrets.mjs";
-import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
-
-const DEFAULT_TIMEOUT_SECONDS = 600;
-const SHIPPED_ADAPTERS = fileURLToPath(new URL("../../adapters", import.meta.url));
-
-const newRunId = () =>
-  `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${randomBytes(3).toString("hex")}`;
-
-/**
- * Refuses an external reviewer config before any work starts. The model is
- * checked here for a shipped adapter, and again by `run` on the one it loads.
- */
-function assertUsableReviewer(config) {
-  const { mode, adapter, model } = config.reviewer;
-  if (mode !== "external-cli") return;
-  assertAuthorized(config, adapter);
-  if (existsSync(join(SHIPPED_ADAPTERS, `${adapter}.json`))) {
-    assertFullModelId(loadAdapter(SHIPPED_ADAPTERS, adapter), model);
-  }
-}
-
-/** Copies a requirements document into the run, so the reviewer reads exactly what was hashed. */
-function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(repo, path))) {
-  const copyPath = join(runDir, "requirements", basename(path));
-  writeFileSync(copyPath, bytes);
-  const matchesTargetSha = committedBytes(repo, targetSha, path)?.equals(bytes) ?? false;
-  return { path, sha256: sha256(bytes), matchesTargetSha, copyPath };
-}
 
 const auditId = (number) => `AUDIT-${String(number).padStart(3, "0")}`;
 
@@ -76,89 +30,33 @@ function reviewerCount(value) {
 
 export function prepare({ ticket, isolate = false, reviewers = "1" }) {
   const count = reviewerCount(reviewers);
-  const repo = repositoryRoot(process.cwd());
-  const config = loadConfig(repo);
-  assertUsableReviewer(config);
-  const { path: ticketPath, id, featureDir, specPath } = locateTicket(repo, ticket, process.cwd());
-  // Read once, so the criteria and the pinned hash describe the same bytes.
-  const ticketBytes = readFileSync(join(repo, ticketPath));
-  const criteria = acceptanceCriteria(ticketBytes.toString("utf8"));
-  if (criteria.length === 0) {
-    throw new Blocked("no-criteria", `${ticketPath} has no acceptance criteria to audit.`);
-  }
-  const { branch, targetSha } = pinHead(repo);
-  const uncommitted = uncommittedPaths(repo);
-  if (uncommitted.length > 0 && !isolate) {
-    throw new Blocked(
-      "dirty-tree",
-      "The working tree has uncommitted changes. Commit them, or pass --isolate to audit the " +
-        "committed HEAD without them. Do not stash or discard them.",
-      uncommitted,
-    );
-  }
-  // The ticket and spec are read from the working tree, so their edits are seen.
-  const excludedChanges = uncommitted.filter((path) => path !== ticketPath && path !== specPath);
-
-  const runId = newRunId();
-  const runDir = mkdtempSync(join(tmpdir(), `enhanced-review-${runId}-`));
-  mkdirSync(join(runDir, "requirements"));
-
-  // Pinned once, so every reviewer of the run judges the same code and requirements.
-  const pinned = {
-    schemaVersion: 1,
-    runId,
+  const pin = pinRepository({ ticket, isolate }, { criteriaRequired: true });
+  const run = createRun();
+  const common = {
+    ...commonRequest(pin, run),
     operation: "acceptance-audit",
     axis: "acceptance",
-    branch,
-    targetSha,
-    ticket: pinDocument(repo, targetSha, ticketPath, runDir, ticketBytes),
-    spec: existsSync(join(repo, specPath))
-      ? pinDocument(repo, targetSha, specPath, runDir)
-      : null,
-    criteria,
-    reviewer: {
-      mode: config.reviewer.mode,
-      adapter: config.reviewer.adapter ?? null,
-      requestedModel: config.reviewer.model,
-    },
-    excludedChanges,
     instructionsPath: AUDIT_INSTRUCTIONS,
     reportSchemaPath: schemaPath("audit-report"),
-    requestedAt: new Date().toISOString(),
   };
-
-  const reviews = Array.from({ length: count }, (_, index) => {
-    const reviewId = auditId(index + 1);
-    const files = reviewFiles(runDir, reviewId);
-    // A clone each: what one reviewer writes, no other reviewer sees.
-    cloneSnapshot(repo, targetSha, files.snapshot);
-    const paths = { snapshotPath: files.snapshot, reportPath: files.report };
-    writeJson(files.request, { ...pinned, reviewId, ...paths });
-    return { reviewId, requestPath: files.request, ...paths };
-  });
-  const state = {
-    repository: repo,
-    reviewIds: reviews.map(({ reviewId }) => reviewId),
-    reportDir: join(repo, featureDir, "reviews", id, runId),
-    timeoutSeconds: config.reviewer.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
-  };
-  saveRun(runDir, state);
-  for (const reviewId of state.reviewIds) {
-    takeBaseline(openReview({ ...state, runDir }, reviewId));
-  }
-
+  const reviews = writeReviews(
+    pin,
+    run,
+    common,
+    Array.from({ length: count }, (_, index) => ({ reviewId: auditId(index + 1), request: {} })),
+  );
   return {
-    runId,
-    runDir,
+    runId: run.runId,
+    runDir: run.runDir,
     // The first review's own fields, which are all that a run of one needs.
     ...reviews[0],
     reviews,
-    reportSchemaPath: pinned.reportSchemaPath,
-    branch,
-    targetSha,
-    reviewer: pinned.reviewer,
-    criteria,
-    excludedChanges,
+    reportSchemaPath: common.reportSchemaPath,
+    branch: pin.branch,
+    targetSha: pin.targetSha,
+    reviewer: common.reviewer,
+    criteria: pin.criteria,
+    excludedChanges: pin.excludedChanges,
   };
 }
 

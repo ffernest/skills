@@ -21,7 +21,7 @@ export function countResults(criteria) {
 export const unverifiedIds = (criteria) =>
   criteria.filter((c) => c.result === "UNVERIFIED").map((c) => c.id);
 
-function reject(reason, details) {
+export function reject(reason, details) {
   if (details.length > 0) throw new Blocked(reason, "The reviewer's report was rejected.", details);
 }
 
@@ -101,7 +101,7 @@ function lineCount(bytes) {
 
 // A citation is evidence only if it points at something. Missing behaviour is
 // cited where the reviewer looked for it.
-function* locationErrors(locations, readCode) {
+export function* locationErrors(locations, readCode) {
   for (const { path, line } of locations) {
     if (!isPlainPath(path)) {
       yield `${path} is not a plain repository-relative path`;
@@ -170,21 +170,21 @@ function* citationErrors(request, { document, quote }, readDocument) {
 }
 
 /** Reviewer text is untrusted: keep it on one line and inert as HTML. */
-function inline(text) {
+export function inline(text) {
   return String(text).replace(/\s+/g, " ").trim().replaceAll("<", "&lt;");
 }
 
-function list(label, items) {
+export function list(label, items) {
   if (items.length === 0) return [`- ${label}: none`];
   return [`- ${label}:`, ...items.map((item) => `  - ${inline(item)}`)];
 }
 
-const documentLine = ({ path, sha256, matchesTargetSha }) =>
+export const documentLine = ({ path, sha256, matchesTargetSha }) =>
   `${inline(path)} (sha256 ${sha256}${matchesTargetSha ? "" : ", differs from the target SHA"})`;
 
-const location = ({ path, line }) => (line === null ? path : `${path}:${line}`);
+export const location = ({ path, line }) => (line === null ? path : `${path}:${line}`);
 
-const servedLine = (model) =>
+export const servedLine = (model) =>
   model ? `${inline(model)} (from the host's usage data)` : "not reported by the host";
 
 export function renderMarkdown(record) {

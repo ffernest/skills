@@ -2,7 +2,7 @@
   "argv": [
     "claude",
     "-p",
-    "You are the independent reviewer. Follow the audit instructions below for the audit request below.\n\nYou are running as an external adapter. Your tools are Read, Grep, Glob and a shell. Run the commands a criterion needs from your working directory, the request's snapshotPath, and write no file outside it. Return the report as your structured output.\n\n<audit_instructions>\n{instructions}\n</audit_instructions>\n\n<audit_request>\n{requestJson}\n</audit_request>",
+    "You are the independent reviewer. Follow the instructions below for the request below.\n\nYou are running as an external adapter. Your tools are Read, Grep, Glob and a shell. Run the commands the review needs from your working directory, the request's snapshotPath, and write no file outside it. Return the report as your structured output.\n\n<instructions>\n{instructions}\n</instructions>\n\n<request>\n{requestJson}\n</request>",
     "--model",
     "{model}",
     "--output-format",

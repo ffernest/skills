@@ -2,8 +2,8 @@
 //
 //   node mock-adapter.mjs <request.json> <canned-report | plan.json> [model]
 //
-// A canned report may use $RUN_ID, $REVIEW_ID and $TARGET_SHA, which are only
-// known once a run has started.
+// A canned report may use $RUN_ID, $REVIEW_ID, $TARGET_SHA and $BASE_SHA (a
+// change review's), which are only known once a run has started.
 //
 // A plan is {"log": <path>, "steps": [...]}. Each run adds a line to the log and
 // follows the step of the same number, the last one repeating. Paths are
@@ -39,7 +39,8 @@ const fill = (text) =>
   text
     .replaceAll("$RUN_ID", request.runId)
     .replaceAll("$REVIEW_ID", request.reviewId)
-    .replaceAll("$TARGET_SHA", request.targetSha);
+    .replaceAll("$TARGET_SHA", request.targetSha)
+    .replaceAll("$BASE_SHA", request.baseSha ?? "");
 
 function planOf(text) {
   try {

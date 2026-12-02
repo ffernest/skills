@@ -13,6 +13,14 @@ import { schemaErrors } from "./schema.mjs";
 export const AUDIT_INSTRUCTIONS = fileURLToPath(
   new URL("../../audit-instructions.md", import.meta.url),
 );
+/** How any reviewer is to review a change. */
+export const CHANGE_INSTRUCTIONS = fileURLToPath(
+  new URL("../../change-instructions.md", import.meta.url),
+);
+const INSTRUCTIONS = {
+  "acceptance-audit": AUDIT_INSTRUCTIONS,
+  "change-review": CHANGE_INSTRUCTIONS,
+};
 
 const DEFAULT_PARSER = "report";
 
@@ -63,11 +71,13 @@ export function assertFullModelId({ id, modelPattern }, model) {
   ]);
 }
 
-function auditInstructions({ id }) {
-  if (!existsSync(AUDIT_INSTRUCTIONS)) {
-    throw unavailable(id, [`the audit instructions are not installed at ${AUDIT_INSTRUCTIONS}`]);
+function instructions({ id, request }) {
+  const kind = request.operation === "change-review" ? "change review" : "audit";
+  const path = INSTRUCTIONS[request.operation];
+  if (!existsSync(path)) {
+    throw unavailable(id, [`the ${kind} instructions are not installed at ${path}`]);
   }
-  return readFileSync(AUDIT_INSTRUCTIONS, "utf8").trim();
+  return readFileSync(path, "utf8").trim();
 }
 
 /** The report schema as one argument, without the dialect URI that claude rejects. */
@@ -82,7 +92,7 @@ const PLACEHOLDERS = {
   request: ({ files }) => files.request,
   requestJson: ({ request }) => JSON.stringify(request, null, 2),
   requirements: ({ request }) => dirname(request.ticket.copyPath),
-  instructions: auditInstructions,
+  instructions,
   schema: ({ request }) => request.reportSchemaPath,
   schemaJson: ({ request }) => inlineSchema(request.reportSchemaPath),
 };

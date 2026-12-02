@@ -51,6 +51,16 @@ The review is done when `run` or `record` prints `"ok": true` with `reportJson` 
 
 For more than one opinion on the same code, use one run. `prepare --reviewers <n>` pins HEAD, the ticket and the spec once and prints `reviews`, each with its own `reviewId`, `requestPath` and snapshot. Give each `run` or `record` its `--review <reviewId>`. Dispatch the `internal` reviewers together, one subagent per `requestPath`. The run is done when every review is recorded, and any review that ends BLOCKED leaves the whole run BLOCKED.
 
+## Run a change review
+
+A change review judges the diff between a base and HEAD on two axes, **Standards** and **Spec**, each by its own reviewer, so that one cannot mask the other. The axes stay apart from preparing to reporting: their snapshots, reports and finding IDs (`STD-001`, `SPEC-001`) never merge, and you never rank a finding of one against the other.
+
+1. **Prepare**: `prepare-change --ticket <path> --base <ref>`. `--isolate` is as for `prepare`. A repair passes the HEAD it captured before it began as `<ref>`, with `--cumulative`, which refuses (`base-not-ancestor`) a HEAD that no longer descends from it. The diff is three-dot, from the merge-base, and leaves out review reports.
+2. **An empty diff** prints `"changeReview": false` and prepares nothing. No change review took place: say exactly that, and never claim one passed. An acceptance audit is a separate review and still applies.
+3. **Review**: the run has two reviews, `CHANGE-STD` and `CHANGE-SPEC`. Give each `run` or `record` its `--review`. Dispatch both `internal` reviewers together, and let both `external-cli` runs go at once. The run is done when both are recorded, and a review that ends BLOCKED leaves the whole run BLOCKED. Attempts, `source-changed` and `report-locked` work as for an audit.
+
+Reviewers are dispatched as below, with `change-review` in place of `acceptance-audit` and the request's `requestPath`. Each record has `baseSha`, `mergeBase`, `changedFiles` and the axis's `report.findings`, and `counts` is `{findings, blocking}` for that axis alone. `reopen` applies an acceptance audit only, and refuses a change review's run.
+
 ## Attempts
 
 Each review has three **attempts**. A retry is the same review again, never a new review round. The CLI keeps the count, and a refusal from `run` or `record` says what is left in `attemptsLeft`:
@@ -70,9 +80,13 @@ On `report-locked`, another `run` or `record` of this review is still going, so 
 
   > You are the independent reviewer. Call the Skill tool with `acceptance-audit` and follow it for the audit request at `<requestPath>`.
 
+  For a change review, it is this, one subagent per axis:
+
+  > You are the independent reviewer. Call the Skill tool with `change-review` and follow it for the change review request at `<requestPath>`.
+
 ## Reading a record
 
-`schemas/` holds the contract: `audit-request` is what the reviewer is given, `audit-report` is what it returns. `audit-instructions.md` is how every reviewer audits: the request carries its path in `instructionsPath`, and an external adapter sends its text. The record at `reportJson` holds the facts the CLI established (branch, target SHA, document hashes, requested reviewer) with the reviewer's reply under `report`.
+`schemas/` holds the contract: `audit-request` and `change-request` are what the reviewer is given, `audit-report` and `change-report` are what it returns. `audit-instructions.md` is how every reviewer audits and `change-instructions.md` how it reviews a change: the request carries its path in `instructionsPath`, and an external adapter sends its text. The record at `reportJson` holds the facts the CLI established (branch, target SHA, document hashes, requested reviewer) with the reviewer's reply under `report`.
 
 `attempt` is the attempt that produced the report, and `discardedAttempts` is why each earlier one was refused.
 

@@ -187,7 +187,27 @@ export function replyFor(run, reply = report()) {
   return JSON.stringify(reply)
     .replaceAll("$RUN_ID", run.runId)
     .replaceAll("$REVIEW_ID", run.reviewId)
-    .replaceAll("$TARGET_SHA", run.targetSha);
+    .replaceAll("$TARGET_SHA", run.targetSha)
+    .replaceAll("$BASE_SHA", run.baseSha ?? "");
+}
+
+/** A change review report for one axis ("standards" or "spec"), with no findings. */
+export function changeReport(axis, overrides = {}) {
+  return {
+    schemaVersion: 1,
+    runId: "$RUN_ID",
+    reviewId: "$REVIEW_ID",
+    operation: "change-review",
+    axis,
+    targetSha: "$TARGET_SHA",
+    baseSha: "$BASE_SHA",
+    selfReportedModel: "mock-model",
+    consulted: [],
+    findings: [],
+    limitations: [],
+    errors: [],
+    ...overrides,
+  };
 }
 
 /**

@@ -69,6 +69,38 @@ export function pinHead(repo) {
   return { branch, targetSha };
 }
 
+/** The commit `ref` names, which a change review pins instead of the ref. */
+export function resolveCommit(repo, ref) {
+  const unresolved = (details = []) =>
+    new Blocked("base-unresolved", `${ref} does not name a commit in this repository.`, details);
+  // A ref that reads as an option is never a ref.
+  if (ref.startsWith("-")) throw unresolved();
+  const result = tryGit(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (result.status !== 0) throw unresolved();
+  return result.stdout.trim();
+}
+
+/** The commit the two diverge from, which a three-dot diff compares against. */
+export function mergeBaseOf(repo, base, head) {
+  const result = tryGit(repo, ["merge-base", base, head]);
+  if (result.status !== 0) {
+    throw new Blocked("no-merge-base", `${base} and HEAD share no history to compare.`);
+  }
+  return result.stdout.trim();
+}
+
+// Reports are committed beside the tickets, and are not part of a change.
+const NOT_REPORTS = [".", ":(exclude,glob).scratch/*/reviews/**"];
+
+/** The files a three-dot diff from `mergeBase` to `head` changes, each with its status letter. */
+export function changedFiles(repo, mergeBase, head) {
+  const args = ["diff", "--name-status", "-z", "--no-renames", mergeBase, head, "--", ...NOT_REPORTS];
+  const fields = git(repo, args, "git-failed", "git diff failed.").split("\0").filter(Boolean);
+  const files = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) files.push({ status: fields[i], path: fields[i + 1] });
+  return files;
+}
+
 /** Paths with uncommitted changes, apart from review reports. */
 export function uncommittedPaths(repo) {
   const status = git(

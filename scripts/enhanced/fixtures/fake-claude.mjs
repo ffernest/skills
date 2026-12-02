@@ -68,8 +68,9 @@ export function fakeClaude({ stdout = "", stderr = "", exit = 0, hang = false, w
     return log.split("\n").filter(Boolean).map((line) => JSON.parse(line));
   };
   const env = { PATH: [dir, process.env.PATH].join(delimiter) };
-  const run = (repo, prepared) => {
-    const args = ["run", "--run-dir", prepared.runDir];
+  // `review` names one review of a run that has several.
+  const run = (repo, prepared, review) => {
+    const args = ["run", "--run-dir", prepared.runDir, ...(review ? ["--review", review] : [])];
     return cliPath ? cliAtWith(cliPath, env, repo, ...args) : cliWith(env, repo, ...args);
   };
   return { calls, run };

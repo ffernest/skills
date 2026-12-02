@@ -174,7 +174,13 @@ test("an output directory with content in it is refused and left alone", () => {
 // carrying neither looks model-invoked to it, so every downstream skill is named
 // here with the way it is meant to be reached.
 const USER_INVOKED = ["review-resolve"];
-const MODEL_INVOKED = ["acceptance-audit", "independent-review", "ticket-lifecycle"];
+const MODEL_INVOKED = [
+  "acceptance-audit",
+  "change-review",
+  "independent-review",
+  "resolve-review",
+  "ticket-lifecycle",
+];
 
 function invocationFlags(name) {
   const dir = join(repo, "skills", "enhanced", name);
