@@ -43,6 +43,31 @@
 //       ticket and the spec are still as the audit pinned them. If any moved,
 //       it blocks as stale-audit and changes nothing.
 //
+//   prepare-spec --spec <path> [--isolate]
+//       Pins the checked-out branch's HEAD, the spec and every ticket of its
+//       feature once, and prepares an acceptance audit of each ticket (AUDIT-001
+//       and on, one snapshot each) and one spec-wide audit, SPEC-AUDIT: the
+//       requirements no ticket covers, how the tickets interact and how the
+//       product works end to end. A wontfix ticket is left out and named under
+//       "skipped". The dirty-tree rule is prepare's. `run` and `record` take
+//       --review <reviewId>.
+//   spec-status --run-dir <dir>
+//       Read only, once every review of a spec run is recorded: each ticket's
+//       result, the tickets a defect would reopen, their transitive dependants
+//       reassessed, the gaps, the tickets the gaps propose, and the findings
+//       consolidated by location with every source kept. Writes SUMMARY.json and
+//       SUMMARY.md beside the reviews. Changes no ticket.
+//   reopen-spec --run-dir <dir>
+//       Applies the same result to the tickets: each ticket's own audit decides
+//       it, as `reopen` does for one. A ticket is reopened only for a FAIL of its
+//       own criteria, whatever broke it. Checks the HEAD, the spec and every
+//       ticket are as the audit pinned them before writing any, and blocks as
+//       stale-audit if not. Creates no ticket.
+//   create-ticket --run-dir <dir> --gap <id> --statement <words>
+//       Creates the ticket a spec audit's gap proposed, as a ready-for-agent
+//       ticket in the format `to-tickets` writes, and records the user's words in
+//       approvals.json beside the reviews. Only a user-invoked skill asks for it.
+//
 //   gate-round --ticket <path> --audit <run-dir> [--change <run-dir>]
 //       Takes in one review round: the recorded acceptance audit and, when the
 //       diff was not empty, the two-axis change review, both at the current
@@ -107,6 +132,7 @@ import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
 import { gateApprove, gateClose, gateDisposition, gateRound, gateStatus } from "./lib/gate.mjs";
 import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
+import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
 
 const COMMANDS = {
   prepare: {
@@ -120,6 +146,10 @@ const COMMANDS = {
     required: ["ticket", "base"],
     switches: ["isolate", "cumulative"],
   },
+  "prepare-spec": { handler: prepareSpec, required: ["spec"], switches: ["isolate"] },
+  "spec-status": { handler: specStatus, required: ["run-dir"] },
+  "reopen-spec": { handler: reopenSpec, required: ["run-dir"] },
+  "create-ticket": { handler: createTicket, required: ["run-dir", "gap", "statement"] },
   run: { handler: run, required: ["run-dir"], optional: ["review", "adapters-dir"] },
   record: { handler: record, required: ["run-dir"], optional: ["review"] },
   reopen: { handler: reopen, required: ["run-dir"] },

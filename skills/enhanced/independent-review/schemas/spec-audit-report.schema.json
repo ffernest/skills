@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec audit report, as the reviewer returns it",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "reviewId",
+    "operation",
+    "axis",
+    "targetSha",
+    "selfReportedModel",
+    "coverage",
+    "gaps",
+    "checks",
+    "limitations",
+    "errors"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "reviewId": { "type": "string", "minLength": 1 },
+    "operation": { "const": "spec-audit" },
+    "axis": { "const": "spec-wide" },
+    "targetSha": { "type": "string", "minLength": 1 },
+    "selfReportedModel": { "type": ["string", "null"] },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirement", "tickets", "status"],
+        "properties": {
+          "requirement": { "type": "string", "minLength": 20 },
+          "tickets": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "status": { "enum": ["COVERED", "UNCOVERED"] }
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "requirement",
+          "tickets",
+          "severity",
+          "blocking",
+          "locations",
+          "evidence",
+          "remedy",
+          "proposedTicket"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^GAP-[0-9]{3}$" },
+          "kind": { "enum": ["uncovered-requirement", "interaction", "end-to-end"] },
+          "requirement": { "type": "string", "minLength": 1 },
+          "tickets": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "severity": { "enum": ["critical", "major", "minor"] },
+          "blocking": { "type": "boolean" },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "line"],
+              "properties": {
+                "path": { "type": "string", "minLength": 1 },
+                "line": { "type": ["integer", "null"], "minimum": 1 }
+              }
+            }
+          },
+          "evidence": { "type": "string", "minLength": 1 },
+          "remedy": { "type": "string", "minLength": 1 },
+          "proposedTicket": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["title", "whatToBuild", "blockedBy", "criteria"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "whatToBuild": { "type": "string", "minLength": 1 },
+              "blockedBy": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "criteria": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            }
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "outcome", "detail"],
+        "properties": {
+          "command": { "type": "string", "minLength": 1 },
+          "outcome": { "enum": ["passed", "failed", "not-run"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

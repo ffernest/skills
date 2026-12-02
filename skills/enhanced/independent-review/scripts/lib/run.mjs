@@ -46,7 +46,11 @@ export function openRun(runDir) {
 }
 
 // The request schema of each operation a run can be for.
-const REQUEST_SCHEMAS = { "acceptance-audit": "audit-request", "change-review": "change-request" };
+const REQUEST_SCHEMAS = {
+  "acceptance-audit": "audit-request",
+  "change-review": "change-request",
+  "spec-audit": "spec-audit-request",
+};
 
 /** One review of a run: its files, its checked request and where its record goes. */
 export function openReview(run, reviewId) {

@@ -27,6 +27,18 @@ The ticket is left uncommitted for the user.
 
 `reopen` never ticks a box or sets `resolved`. Only the completion gate does, through `gate-close`, which `review-and-resolve` runs after its review rounds: it resolves the ticket and ticks the criteria the last audit found `PASS` when the outcome is COMPLETE or COMPLETE_WITH_WARNINGS, and changes nothing otherwise. Asked to close a ticket, call the Skill tool with `review-and-resolve` rather than editing it.
 
+## Reopen a spec's tickets
+
+`reopen-spec --run-dir <runDir>` applies a spec run (`independent-review` prepares one with `prepare-spec`) once every review in it is recorded. Each ticket's own audit decides that ticket, as `reopen` does for one: a failed criterion is unticked and takes a `resolved` ticket to `ready-for-agent`, an ambiguity takes it to `needs-info`, and a `wontfix` ticket is left alone. A ticket whose own criteria all pass keeps its status and every byte, even when a ticket it depends on is reopened.
+
+It checks that HEAD, the spec and every ticket are as the audit pinned them before it writes any, under one lock, and it creates no ticket. It prints what `spec-status` prints, plus `reopened` and `changed`:
+
+- `reopened`: the tickets with a failed criterion. `reassessed`: each transitive dependant of those, with `reopened` or `preserved`, which its own audit decided.
+- `specBlocked` and its `reasons`. An `UNVERIFIED` criterion leaves a ticket as it is and the spec blocked, and so does a blocking gap while every ticket passes.
+- `proposedTickets`: proposals from the spec audit, for the user to approve. They exist only as text until the user approves one.
+
+The tickets are left uncommitted for the user. The refusals below are `reopen`'s too: a `stale-audit` here names every document that moved.
+
 ## Refusals
 
 Exit 3 is BLOCKED and leaves the ticket as it was. Report the `reason`, `message` and `details`, and stop there.

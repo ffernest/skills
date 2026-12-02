@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { acceptReport, countResults, renderMarkdown, unverifiedIds } from "./audit-report.mjs";
 import { acceptChangeReport, countFindings, renderChangeMarkdown } from "./change-report.mjs";
+import { acceptSpecReport, countGaps, renderSpecMarkdown } from "./spec-audit-report.mjs";
 import { writeAtomically } from "./files.mjs";
 import { committedBytes } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
@@ -53,6 +54,12 @@ const OPERATIONS = {
     render: renderChangeMarkdown,
     count: (report) => countFindings(report.findings),
     facts: ({ baseSha, mergeBase, changedFiles }) => ({ baseSha, mergeBase, changedFiles }),
+  },
+  "spec-audit": {
+    accept: acceptSpecReport,
+    render: renderSpecMarkdown,
+    count: (report) => countGaps(report.gaps),
+    facts: ({ tickets }) => ({ tickets: tickets.map(withoutCopyPath) }),
   },
 };
 

@@ -56,7 +56,8 @@ function watchedState({ repository, runDir, reportDir, request, files }, rules) 
     for (const path of paths) state[`${tree}: ${path}`] = fingerprint(join(root, path));
   };
 
-  const { snapshotPath, targetSha, ticket, spec } = request;
+  const { snapshotPath, targetSha, spec } = request;
+  const documents = request.ticket ? [request.ticket] : request.tickets;
   const tracked = trackedPaths(repository, targetSha);
   const gitDir = gitDirectory(repository);
   const added = (root) => filesNotIn(gitDir, root, targetSha, files.checkIndex);
@@ -70,7 +71,7 @@ function watchedState({ repository, runDir, reportDir, request, files }, rules) 
   state["repository: HEAD"] = headOf(repository);
   const folder = relative(repository, reportDir);
   const record = ["json", "md"].map((kind) => join(folder, `${request.reviewId}.${kind}`));
-  const named = [ticket.path, spec?.path, ...record].filter(Boolean);
+  const named = [...documents.map((d) => d.path), spec?.path, ...record].filter(Boolean);
   // Not git status alone: an index flag such as assume-unchanged keeps an edit
   // out of it, and an ignore rule keeps a new file out of it.
   const counted = (paths) => paths.filter((path) => !REVIEWS_AREA.test(path));
@@ -85,7 +86,7 @@ function watchedState({ repository, runDir, reportDir, request, files }, rules) 
   const found = fingerprint(reportDir);
   state[`repository: ${folder}`] = found === "directory" ? "absent" : found;
 
-  const handedOver = [files.request, ticket.copyPath, spec?.copyPath].filter(Boolean);
+  const handedOver = [files.request, ...documents.map((d) => d.copyPath), spec?.copyPath].filter(Boolean);
   watch(
     "run",
     runDir,

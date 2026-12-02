@@ -23,6 +23,7 @@ const ID = `${PLUGIN}@enhanced-skills`;
 const ORCHESTRATORS = [
   { name: "review-resolve", body: "`audit` and `reopen` leave source files as they are" },
   { name: "implement-reviewed", body: "You implement the ticket yourself" },
+  { name: "review-resolve-spec", body: "A `repair` mode is not available yet" },
 ];
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;

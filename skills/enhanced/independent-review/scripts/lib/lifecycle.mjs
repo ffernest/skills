@@ -32,7 +32,7 @@ export function ticketStatus({ ticket }) {
   };
 }
 
-const distinct = (values) => [...new Set(values)];
+export const distinct = (values) => [...new Set(values)];
 
 /**
  * The status the audit leaves the ticket in, and which criteria it disproved.
@@ -40,7 +40,7 @@ const distinct = (values) => [...new Set(values)];
  * A defect alone reopens only `resolved`, since every other status already says
  * the ticket is not done.
  */
-function decide(before, criteria) {
+export function decide(before, criteria) {
   // Closed as not planned, so there is nothing to reopen or correct.
   if (before === STATUS.wontfix) return { after: before, failed: [], questions: [] };
 
@@ -58,7 +58,7 @@ function decide(before, criteria) {
 }
 
 /** What happened to a pinned document, given its bytes now, or null for none. */
-function documentChange(path, pinned, bytes) {
+export function documentChange(path, pinned, bytes) {
   if (pinned === null) return bytes === null ? [] : [`${path} was added`];
   if (bytes === null) return [`${path} was removed`];
   return sha256(bytes) === pinned.sha256 ? [] : [`${path} changed`];

@@ -42,7 +42,7 @@ function assertUsableReviewer(config) {
 }
 
 /** Copies a requirements document into the run, so the reviewer reads exactly what was hashed. */
-function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(repo, path))) {
+export function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(repo, path))) {
   const copyPath = join(runDir, "requirements", basename(path));
   writeFileSync(copyPath, bytes);
   const matchesTargetSha = committedBytes(repo, targetSha, path)?.equals(bytes) ?? false;
@@ -50,21 +50,14 @@ function pinDocument(repo, targetSha, path, runDir, bytes = readFileSync(join(re
 }
 
 /**
- * The repository, config, ticket and HEAD a run is about. An audit needs the
- * ticket to have criteria. A dirty tree is refused unless `isolate` asks for the
- * committed HEAD alone, and the uncommitted changes are left as they are.
+ * The repository, config and HEAD a run is about, and the uncommitted paths it
+ * leaves out. A dirty tree is refused unless `isolate` asks for the committed
+ * HEAD alone, and the uncommitted changes are left as they are.
  */
-export function pinRepository({ ticket, isolate = false }, { criteriaRequired }) {
+export function pinBase({ isolate = false }) {
   const repo = repositoryRoot(process.cwd());
   const config = loadConfig(repo);
   assertUsableReviewer(config);
-  const located = locateTicket(repo, ticket, process.cwd());
-  // Read once, so the criteria and the pinned hash describe the same bytes.
-  const ticketBytes = readFileSync(join(repo, located.path));
-  const criteria = acceptanceCriteria(ticketBytes.toString("utf8"));
-  if (criteriaRequired && criteria.length === 0) {
-    throw new Blocked("no-criteria", `${located.path} has no acceptance criteria to audit.`);
-  }
   const { branch, targetSha } = pinHead(repo);
   const uncommitted = uncommittedPaths(repo);
   if (uncommitted.length > 0 && !isolate) {
@@ -74,6 +67,22 @@ export function pinRepository({ ticket, isolate = false }, { criteriaRequired })
         "committed HEAD without them. Do not stash or discard them.",
       uncommitted,
     );
+  }
+  return { repo, config, branch, targetSha, uncommitted };
+}
+
+/**
+ * The repository, config, ticket and HEAD a run is about. An audit needs the
+ * ticket to have criteria.
+ */
+export function pinRepository({ ticket, isolate = false }, { criteriaRequired }) {
+  const { repo, config, branch, targetSha, uncommitted } = pinBase({ isolate });
+  const located = locateTicket(repo, ticket, process.cwd());
+  // Read once, so the criteria and the pinned hash describe the same bytes.
+  const ticketBytes = readFileSync(join(repo, located.path));
+  const criteria = acceptanceCriteria(ticketBytes.toString("utf8"));
+  if (criteriaRequired && criteria.length === 0) {
+    throw new Blocked("no-criteria", `${located.path} has no acceptance criteria to audit.`);
   }
   // The ticket and spec are read from the working tree, so their edits are seen.
   const excludedChanges = uncommitted.filter(
@@ -91,18 +100,13 @@ export function createRun() {
   return { runId, runDir };
 }
 
-/** The fields every request of a run shares. The caller adds what its operation needs. */
-export function commonRequest(pin, { runId, runDir }) {
-  const { repo, config, located, ticketBytes, criteria, branch, targetSha, excludedChanges } = pin;
-  const specPath = located.specPath;
+/** The fields every request shares, whatever the run reviews. */
+export function sharedRequest({ config, branch, targetSha, excludedChanges }, { runId }) {
   return {
     schemaVersion: 1,
     runId,
     branch,
     targetSha,
-    ticket: pinDocument(repo, targetSha, located.path, runDir, ticketBytes),
-    spec: existsSync(join(repo, specPath)) ? pinDocument(repo, targetSha, specPath, runDir) : null,
-    criteria,
     reviewer: {
       mode: config.reviewer.mode,
       adapter: config.reviewer.adapter ?? null,
@@ -110,6 +114,18 @@ export function commonRequest(pin, { runId, runDir }) {
     },
     excludedChanges,
     requestedAt: new Date().toISOString(),
+  };
+}
+
+/** The fields every request of a one-ticket run shares. The caller adds what its operation needs. */
+export function commonRequest(pin, run) {
+  const { repo, located, ticketBytes, criteria, targetSha } = pin;
+  const specPath = located.specPath;
+  return {
+    ...sharedRequest(pin, run),
+    ticket: pinDocument(repo, targetSha, located.path, run.runDir, ticketBytes),
+    spec: existsSync(join(repo, specPath)) ? pinDocument(repo, targetSha, specPath, run.runDir) : null,
+    criteria,
   };
 }
 

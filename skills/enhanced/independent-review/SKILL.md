@@ -65,6 +65,16 @@ A change review judges the diff between a base and HEAD on two axes, **Standards
 
 Reviewers are dispatched as below, with `change-review` in place of `acceptance-audit` and the request's `requestPath`. Each record has `baseSha`, `mergeBase`, `changedFiles` and the axis's `report.findings`, and `counts` is `{findings, blocking}` for that axis alone. `reopen` applies an acceptance audit only, and refuses a change review's run.
 
+## Audit a whole spec
+
+A spec audit judges every ticket of a spec on one pinned HEAD, and the spec as a whole.
+
+1. **Prepare**: `prepare-spec --spec <path>`. `--isolate` is as for `prepare`. It pins HEAD, the spec and every ticket once, and prints `reviews`: an acceptance audit for each ticket (`AUDIT-001` and on, with its `ticket`) and one `SPEC-AUDIT`. A `wontfix` ticket is left out and named under `skipped`.
+2. **Review**: give each `run` or `record` its `--review`. Dispatch every `internal` reviewer together, one subagent per `requestPath`, and let the `external-cli` runs go at once. Every ticket audit is dispatched as for an audit. The spec audit is dispatched the same way: its request names its own `instructionsPath`, and the reviewer follows that. The run is done when every review is recorded, and a review that ends BLOCKED leaves the whole run BLOCKED.
+3. **Read**: `spec-status --run-dir <runDir>` reads the recorded reviews and changes no ticket. Its `tickets` hold each ticket's result, `reopen` the tickets with a failed criterion of their own, `reassessed` each transitive dependant of those, `gaps` what the spec audit found, `proposedTickets` what its gaps propose (proposals only: nothing here creates a ticket), `findings` every finding consolidated by location with all its sources, and `specBlocked` with its `reasons`. `SUMMARY.json` and `SUMMARY.md` beside the reviews hold the same.
+
+Each ticket is judged by its own audit alone: a ticket that a later ticket broke fails its own criteria, and the later ticket does not unless its own fail. A gap never reopens a ticket. The spec audit's report has `coverage` (each requirement it quoted, with the tickets covering it), `gaps` (`uncovered-requirement`, `interaction` or `end-to-end`, each with locations, evidence and an optional `proposedTicket`) and `checks`. The CLI rejects a quote the spec does not hold, a ticket the spec lacks, a location the commit lacks, and an uncovered requirement with no proposed ticket. `reopen` refuses this run: `ticket-lifecycle` applies it.
+
 ## Rounds and earlier findings
 
 In a loop of review rounds (`review-and-resolve`), each round is one audit run, plus one change review run when the diff is not empty. `prepare` and `prepare-change` read the ticket's gate ledger and put the findings an earlier round left standing into each request as `previousFindings`: the audit rules on the audit's, and each change axis on its own. The report answers each with a verdict in `verifications` (`VERIFIED`, `NOT_FIXED` or `RETRACTED`), and the CLI rejects a report that skips one, invents one, or contradicts its own criterion results. These verdicts are the only way a finding reaches VERIFIED or RETRACTED, so dispatch the reviewer as usual and add nothing to its prompt about the earlier findings. Retries within a run are attempts, never rounds.

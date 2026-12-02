@@ -29,7 +29,7 @@ function skills() {
     });
 }
 
-const APPROVAL = /gate-approve/;
+const APPROVAL = /gate-approve|create-ticket/;
 
 test("no model-invoked skill carries an approval command", () => {
   const offenders = skills()
@@ -49,6 +49,14 @@ for (const name of ["review-resolve", "implement-reviewed"]) {
     }
   });
 }
+
+// Only the user may approve a new ticket, so the user-invoked review-resolve-spec
+// asks for it, and the model-invoked skills never carry the command.
+test("the user-invoked review-resolve-spec asks before it creates a ticket", () => {
+  const { text, userInvoked } = skills().find((skill) => skill.name === "review-resolve-spec");
+  assert.equal(userInvoked, true);
+  assert.match(text, /create-ticket --run-dir[^\n]*--statement/);
+});
 
 test("the loop's skill tells the model it approves nothing", () => {
   const { text } = skills().find(({ name }) => name === "review-and-resolve");
@@ -107,6 +115,20 @@ test("the implement-reviewed orchestrator runs the loop and the upstream skills 
 });
 
 const CLI = join(enhanced, "independent-review", "scripts", "cli.mjs");
+
+test("every spec command a skill names is one the helper CLI has", () => {
+  const named = new Set(
+    skills().flatMap(({ text }) =>
+      [...text.matchAll(/`(prepare-spec|spec-status|reopen-spec|create-ticket)[ `]/g)].map((m) => m[1]),
+    ),
+  );
+  assert.deepEqual([...named].sort(), ["create-ticket", "prepare-spec", "reopen-spec", "spec-status"]);
+  const unknown = [...named].filter((command) => {
+    const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
+    return /unknown command/.test(JSON.parse(stdout).message);
+  });
+  assert.deepEqual(unknown, []);
+});
 
 test("every gate and implement command a skill names is one the helper CLI has", () => {
   const skillNames = new Set(allSkills().map((s) => s.name));

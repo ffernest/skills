@@ -91,6 +91,7 @@ test("the bundle's skills are exactly the upstream promoted skills plus the enha
     .sort();
   assert.deepEqual(skillDirs(out), expected);
   assert.ok(expected.includes("skills/enhanced/review-resolve"));
+  assert.ok(expected.includes("skills/enhanced/review-resolve-spec"));
 });
 
 test("the bundle carries downstream marketplace metadata and no plugin manifest", () => {
@@ -173,7 +174,7 @@ test("an output directory with content in it is refused and left alone", () => {
 // The build only catches a skill carrying one flag without the other. A skill
 // carrying neither looks model-invoked to it, so every downstream skill is named
 // here with the way it is meant to be reached.
-const USER_INVOKED = ["implement-reviewed", "review-resolve"];
+const USER_INVOKED = ["implement-reviewed", "review-resolve", "review-resolve-spec"];
 const MODEL_INVOKED = [
   "acceptance-audit",
   "change-review",

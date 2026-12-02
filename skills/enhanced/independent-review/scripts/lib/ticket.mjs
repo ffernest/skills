@@ -166,3 +166,26 @@ export function rewriteTicket(source, { status, untick = [], tick = [] }) {
   mark(tick, "x");
   return parts.join("");
 }
+
+const BLOCKED_BY_LINE = /^\s*(?:\*\*)?Blocked by:?(?:\*\*)?:?\s*(?<rest>.*)$/i;
+const BLOCKED_BY_HEADING = /^#{1,6}\s+blocked by\s*$/i;
+
+/**
+ * The numbers of the tickets that gate this one, from its "Blocked by" line
+ * (plain or bold) or section. A number is the start of a reference such as
+ * `06`, `06-slug` or `06 (title)`. A title in parentheses is not read.
+ */
+export function blockedByNumbers(source) {
+  const lines = ticketLines(source);
+  const inline = lines.map((line) => line?.match(BLOCKED_BY_LINE)?.groups.rest).find((rest) => rest);
+  let text = inline;
+  if (text === undefined) {
+    const start = lines.findIndex((line) => line && BLOCKED_BY_HEADING.test(line));
+    if (start === -1) return [];
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => line && HEADING.test(line));
+    text = (end === -1 ? rest : rest.slice(0, end)).filter(Boolean).join(", ");
+  }
+  const bare = text.replace(/\([^)]*\)/g, " ");
+  return [...bare.matchAll(/(?<![\w-])(\d{1,4})(?![\w])(?:-[a-z0-9-]+)?/gi)].map((m) => Number(m[1]));
+}

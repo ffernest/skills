@@ -17,10 +17,16 @@ export const AUDIT_INSTRUCTIONS = fileURLToPath(
 export const CHANGE_INSTRUCTIONS = fileURLToPath(
   new URL("../../change-instructions.md", import.meta.url),
 );
+/** How any reviewer is to audit a whole spec. */
+export const SPEC_INSTRUCTIONS = fileURLToPath(
+  new URL("../../spec-audit-instructions.md", import.meta.url),
+);
 const INSTRUCTIONS = {
   "acceptance-audit": AUDIT_INSTRUCTIONS,
   "change-review": CHANGE_INSTRUCTIONS,
+  "spec-audit": SPEC_INSTRUCTIONS,
 };
+const KINDS = { "change-review": "change review", "spec-audit": "spec audit" };
 
 const DEFAULT_PARSER = "report";
 const DEFAULT_REPLY_FROM = "stdout";
@@ -80,7 +86,7 @@ export function assertFullModelId({ id, modelPattern }, model) {
 }
 
 function instructions({ id, request }) {
-  const kind = request.operation === "change-review" ? "change review" : "audit";
+  const kind = KINDS[request.operation] ?? "audit";
   const path = INSTRUCTIONS[request.operation];
   if (!existsSync(path)) {
     throw unavailable(id, [`the ${kind} instructions are not installed at ${path}`]);
@@ -128,7 +134,8 @@ const PLACEHOLDERS = {
   request: ({ files }) => files.request,
   outputFile: ({ files }) => files.outputFile,
   requestJson: ({ request }) => JSON.stringify(request, null, 2),
-  requirements: ({ request }) => dirname(request.ticket.copyPath),
+  // Every requirement copy of a run sits in one folder.
+  requirements: ({ request }) => dirname((request.ticket ?? request.spec).copyPath),
   instructions,
   schema: ({ request }) => request.reportSchemaPath,
   schemaJson: ({ request }) => inlineSchema(request.reportSchemaPath),
