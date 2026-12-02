@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { withLock, writeAtomically } from "./files.mjs";
 import { resolves } from "./gate-outcome.mjs";
-import { gitDirectory, headOf, isAncestor, pinHead, resolveCommit, uncommittedPaths } from "./git.mjs";
+import { changedFiles, gitDirectory, headOf, isAncestor, pinHead, resolveCommit, uncommittedPaths } from "./git.mjs";
 import { readLedger } from "./ledger.mjs";
 import { Blocked } from "./outcome.mjs";
 import { validPlan } from "./run-plan.mjs";
@@ -37,8 +37,8 @@ import { assertNoSecrets } from "./secrets.mjs";
 import { blockersBehind } from "./spec.mjs";
 import { STATUS, locateTicket } from "./ticket.mjs";
 
-export const schedulePath = (featureDir) => join(featureDir, "reviews", "spec", "schedule.json");
-export const time = (iso) => Date.parse(iso);
+const schedulePath = (featureDir) => join(featureDir, "reviews", "spec", "schedule.json");
+const time = (iso) => Date.parse(iso);
 export const now = () => new Date().toISOString();
 
 export const STATE = Object.freeze({
@@ -56,7 +56,7 @@ export const STATE = Object.freeze({
   repairing: "repairing",
 });
 // What pauses a ticket's dependants.
-export const STOPPED = new Set([STATE.blocked, STATE.unverified, STATE.reopened]);
+const STOPPED = new Set([STATE.blocked, STATE.unverified, STATE.reopened]);
 // What holds the lane, and the name of the phase it is in.
 const LANE_PHASE = { [STATE.merging]: "merge", [STATE.gating]: "gate", [STATE.repairing]: "repair" };
 
@@ -306,12 +306,15 @@ function checkpointOf(ctx, states, done) {
   };
 }
 
+/** Whether HEAD is `sha` or only report files were committed after it: reports are committed beside the tickets and judge nothing. */
+const sameCode = (repo, sha, head) => sha === head || (isAncestor(repo, sha, head) && changedFiles(repo, sha, head).length === 0);
+
 /** Where the final spec gate stands: it is due once every ticket passed its own gate, and stays so until it passes on this HEAD. */
 function finalOf(ctx, done) {
   const { final } = ctx.schedule;
   if (!done) return { state: "not-due", why: "a ticket has not passed its own gate" };
   if (!final) return { state: "due" };
-  if (final.targetSha !== ctx.head) return { state: "due", why: `HEAD moved since the final gate judged ${final.targetSha}` };
+  if (!sameCode(ctx.repo, final.targetSha, ctx.head)) return { state: "due", why: `HEAD moved since the final gate judged ${final.targetSha}` };
   if (resolves(final.outcome)) return { state: "passed", outcome: final.outcome, runId: final.runId, targetSha: final.targetSha };
   return { state: "blocked", outcome: final.outcome, runId: final.runId, reasons: final.reasons };
 }

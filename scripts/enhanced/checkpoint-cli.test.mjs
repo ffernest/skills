@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
-import { blocked, cli, git, ok, readJson } from "./fixtures/review-harness.mjs";
+import { blocked, cli, git, ok, readJson, write } from "./fixtures/review-harness.mjs";
 import {
   IDS,
   SCHEDULE,
@@ -28,7 +28,6 @@ import {
   ticket,
   withSpec,
 } from "./fixtures/schedule-harness.mjs";
-import { write } from "./fixtures/review-harness.mjs";
 import { GAP } from "./fixtures/spec-harness.mjs";
 
 test("prepare-spec --resolved-only audits the resolved tickets and tells the spec-wide reviewer which are not due", () => {
@@ -276,8 +275,10 @@ test("a final audit of the integrated HEAD that is clean, with the checks passin
   assert.equal(now.complete, true);
   assert.equal(readJson(join(repo, SCHEDULE)).final.runId, audit.runId);
 
-  // Any later commit makes the verdict about another HEAD.
-  git(repo, "commit", "--quiet", "--allow-empty", "-m", "after the gate");
+  // A commit of code makes the verdict about another HEAD.
+  write(repo, "src/after.mjs", "export {};\n");
+  git(repo, "add", "--", "src/after.mjs");
+  git(repo, "commit", "--quiet", "-m", "after the gate");
   assert.equal(status(repo).complete, false);
   assert.equal(status(repo).final.state, "due");
 });
@@ -451,4 +452,29 @@ test("a disproved ticket is repaired only after every disproved ticket behind it
   assert.deepEqual(refused.json.details, ["01-one"]);
   assert.equal(status(repo).lane, null, "a refused repair takes no lane");
   callOk(repo, "schedule-repair-begin", "01-one");
+});
+
+test("committing the reports after the final gate keeps the spec complete, and any other commit retires it", () => {
+  const repo = finished();
+  const audit = specAuditOf(repo);
+  assert.equal(final(repo, audit).status, 0);
+  git(repo, "add", "-A", "--", ".scratch/greeting/reviews");
+  git(repo, "commit", "--quiet", "-m", "reports");
+  assert.equal(status(repo).complete, true);
+  git(repo, "commit", "--quiet", "--allow-empty", "-m", "later");
+  assert.equal(status(repo).complete, true, "an empty commit changes no code");
+  write(repo, "src/other.mjs", "export {};\n");
+  git(repo, "add", "--", "src/other.mjs");
+  git(repo, "commit", "--quiet", "-m", "code");
+  assert.equal(status(repo).complete, false);
+});
+
+test("a checkpoint refuses an audit that code has moved on from, since a ticket may have passed after it", () => {
+  const repo = planned(withSpec(), IDS, { checkpoints: { kind: "merges", every: 1 } });
+  deliver(repo, "01-one");
+  const audit = specAuditOf(repo, {}, { args: ["--resolved-only"] });
+  deliver(repo, "03-three");
+  const refused = checkpoint(repo, audit);
+  blocked(refused, "stale-audit");
+  assert.match(refused.json.details.join(" "), /src\/03-three\.mjs/);
 });

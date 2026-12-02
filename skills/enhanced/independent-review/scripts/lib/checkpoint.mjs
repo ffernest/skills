@@ -20,7 +20,7 @@ import { loadConfig } from "./config.mjs";
 import { writeAtomically } from "./files.mjs";
 import { OUTCOME, resolves } from "./gate-outcome.mjs";
 import { oneLine, runCheck } from "./gate.mjs";
-import { isAncestor, resolveCommit, uncommittedPaths, worktreePaths } from "./git.mjs";
+import { changedFiles, isAncestor, resolveCommit, uncommittedPaths, worktreePaths } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 import { jsonText } from "./run.mjs";
 import { STATE, change, context, now, recordFor, refuse, view, whyNot } from "./schedule.mjs";
@@ -41,9 +41,6 @@ function openAudit(ctx, auditDir) {
   if (request.branch !== ctx.branch) {
     throw new Blocked("branch-changed", `The audit judged ${request.branch}, and ${ctx.branch} is checked out.`);
   }
-  if (!isAncestor(ctx.repo, request.targetSha, ctx.head)) {
-    throw new Blocked("stale-audit", `The audit judged ${request.targetSha}, which ${ctx.head} does not descend from.`);
-  }
   return open;
 }
 
@@ -55,6 +52,16 @@ export function scheduleCheckpoint({ spec, audit }) {
     if (known) return { already: true, checkpoint: known, reopen: known.reopened, reasons: known.reasons, next: "This audit is recorded already." };
     if (lane.length > 0) {
       refuse("lane-busy", "A checkpoint judges a HEAD nothing is changing. Wait for the lane to be free.", lane.map((l) => `${l.ticket} is in its ${l.phase}`));
+    }
+
+    // Only the reopen's own tracker commit may follow the audit, which a resumed run has made. Any other
+    // commit is code the audit did not judge, so a ticket that passed meanwhile would be counted as audited.
+    const TICKET_FILE = /^\.scratch\/[^/]+\/issues\/[^/]+\.md$/;
+    const moved = isAncestor(ctx.repo, request.targetSha, ctx.head)
+      ? changedFiles(ctx.repo, request.targetSha, ctx.head).filter(({ path }) => !TICKET_FILE.test(path))
+      : [{ path: "(HEAD does not descend from the audit)" }];
+    if (moved.length > 0) {
+      throw new Blocked("stale-audit", `The audit judged ${request.targetSha}, and ${ctx.head} holds other changes since.`, moved.map(({ path }) => path));
     }
 
     // Read from the tickets as the audit pinned them: reopening rewrites the ticket.
@@ -184,7 +191,7 @@ export async function scheduleFinal({ spec, audit: auditDir, check = [] }) {
     outcome,
     reasons,
     nextAction: resolves(outcome)
-      ? "The spec is complete on this HEAD. Commit the reports. Nothing here merges or marks a pull request ready: that is the developer's."
+      ? "The spec is complete on this HEAD. Reports may be committed: that does not retire this verdict. Nothing here merges or marks a pull request ready: that is the developer's."
       : FINAL_NEXT[reasons[0]?.reason] ?? "Repair the tooling and close again.",
     spec: request.spec.path,
     audit: { runId: request.runId, branch: request.branch, targetSha: request.targetSha },
