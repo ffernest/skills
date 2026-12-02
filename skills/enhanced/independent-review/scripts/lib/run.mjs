@@ -18,6 +18,8 @@ export function reviewFiles(runDir, reviewId) {
     snapshot: join(runDir, `snapshot-${reviewId}`),
     request: named("request.json"),
     report: named("report.json"),
+    // The final message of an adapter that writes one to a file (replyFrom).
+    outputFile: named("final-message.txt"),
     // The report schema in the form an adapter's host enforces, made at run time.
     strictSchema: named("report-schema.json"),
     // Per review, since a run's reviews are checked at the same time.

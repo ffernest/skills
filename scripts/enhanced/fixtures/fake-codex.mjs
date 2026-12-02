@@ -1,6 +1,6 @@
 // A stand-in `codex` executable, so the shipped codex-exec adapter runs in CI
 // without the real one. It records how it was called and prints a canned final
-// message, as `codex exec` 0.172.0 does on stdout. Like the real API, it refuses
+// message to its `-o` file, as `codex exec` does. Like the real API, it refuses
 // an output schema in which any object has a property that is not required or
 // that names no type.
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ const missing = (schema, where) => {
   return missing(schema.items, where + "[]");
 };
 const refused = schemaText && missing(JSON.parse(schemaText), "()");
-const { stdout, stderr, exit, hang, writes } = JSON.parse(readFileSync(join(__dirname, "plan.json"), "utf8"));
+const { message, firstCallOnly, stderr, exit, hang, writes } = JSON.parse(readFileSync(join(__dirname, "plan.json"), "utf8"));
 if (refused) {
   process.stderr.write("ERROR: Invalid schema for response_format: " + refused + "\\n");
   process.exit(1);
@@ -40,21 +40,25 @@ for (const [path, text] of Object.entries(writes)) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
+// The final message goes to the -o file. Stdout is only interim chatter here,
+// which a reader of stdout would take for the report.
+const earlierCalls = readFileSync(join(__dirname, "calls.jsonl"), "utf8").split("\\n").filter(Boolean).length - 1;
+if (message !== null && !(firstCallOnly && earlierCalls > 0)) writeFileSync(args[args.indexOf("-o") + 1], message);
 process.stderr.write(stderr);
-process.stdout.write(stdout);
+process.stdout.write(JSON.stringify({ interim: "I am about to answer" }) + "\\n");
 process.exitCode = exit;
 if (hang) setInterval(() => {}, 1000);
 `;
 
 /**
- * A `codex` that prints `stdout`, the final message, after writing `writes`
+ * A `codex` that writes `message`, its final message (null: none), to the `-o` file, after writing `writes`
  * ({path: text}) in its working directory. `calls()` lists each call as
  * {args, cwd, schema}. `run` runs the CLI with this `codex` first on PATH.
  */
-export function fakeCodex({ stdout = "", stderr = "", exit = 0, hang = false, writes = {} } = {}) {
+export function fakeCodex({ message = "", firstCallOnly = false, stderr = "", exit = 0, hang = false, writes = {} } = {}) {
   const dir = tempDir();
-  const text = typeof stdout === "string" ? stdout : JSON.stringify(stdout);
-  writeFileSync(join(dir, "plan.json"), JSON.stringify({ stdout: text, stderr, exit, hang, writes }));
+  const text = message === null || typeof message === "string" ? message : JSON.stringify(message);
+  writeFileSync(join(dir, "plan.json"), JSON.stringify({ message: text, firstCallOnly, stderr, exit, hang, writes }));
   writeFileSync(join(dir, "codex"), `#!${process.execPath}\n${SCRIPT}`);
   chmodSync(join(dir, "codex"), 0o755);
   const calls = () => {

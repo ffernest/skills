@@ -7,6 +7,7 @@
   "properties": {
     "argv": { "type": "array", "items": { "type": "string" } },
     "parser": { "type": "string" },
+    "replyFrom": { "enum": ["stdout", "output-file"] },
     "modelPattern": { "type": "string", "minLength": 1 }
   }
 }

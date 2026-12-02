@@ -1,7 +1,7 @@
 // The external reviewer adapters. An adapter is data, in <id>.json: an argument
 // template and the name of the parser (parsers.mjs) that finds the report in its
 // standard output. Every way it can fail to give one is a Blocked refusal.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Blocked } from "./outcome.mjs";
@@ -23,6 +23,7 @@ const INSTRUCTIONS = {
 };
 
 const DEFAULT_PARSER = "report";
+const DEFAULT_REPLY_FROM = "stdout";
 
 const unavailable = (id, details) =>
   new Blocked("reviewer-unavailable", `The ${id} reviewer adapter cannot run.`, details);
@@ -40,6 +41,13 @@ export function loadAdapter(adaptersDir, id) {
   if (errors.length === 0 && !definition.argv[0]) errors.push("adapter.argv names no program");
   if (errors.length === 0 && !Object.hasOwn(PARSERS, definition.parser ?? DEFAULT_PARSER)) {
     errors.push(`adapter.parser must be one of ${Object.keys(PARSERS).join(", ")}`);
+  }
+  // The file is named in the argv or nothing writes it, and a file nobody reads is no reply.
+  if (errors.length === 0) {
+    const usesFile = definition.argv.some((arg) => arg.includes("{outputFile}"));
+    if (usesFile !== ((definition.replyFrom ?? DEFAULT_REPLY_FROM) === "output-file")) {
+      errors.push('adapter.replyFrom must be "output-file" exactly when the argv names {outputFile}');
+    }
   }
   if (errors.length === 0 && definition.modelPattern) {
     try {
@@ -118,6 +126,7 @@ function strictSchemaFile(path, target) {
 const PLACEHOLDERS = {
   model: ({ request }) => request.reviewer.requestedModel,
   request: ({ files }) => files.request,
+  outputFile: ({ files }) => files.outputFile,
   requestJson: ({ request }) => JSON.stringify(request, null, 2),
   requirements: ({ request }) => dirname(request.ticket.copyPath),
   instructions,
@@ -127,12 +136,26 @@ const PLACEHOLDERS = {
 };
 const PLACEHOLDER = new RegExp(`\\{(${Object.keys(PLACEHOLDERS).join("|")})\\}`, "g");
 
+/** What a reviewer that reports through a file left in it. Its stdout is only progress. */
+function finalMessage(id, path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    throw new Blocked("report-missing", `The ${id} reviewer adapter did not finish.`, [
+      "it wrote no final message",
+    ]);
+  }
+}
+
 /**
  * Runs the adapter in a prepared run's snapshot and gives
  * {reply, servedModel, modelEvidence}.
  */
 export async function invokeAdapter(adapter, { request, files, timeoutSeconds }) {
-  const { id, argv, parser = DEFAULT_PARSER } = adapter;
+  const { id, argv, parser = DEFAULT_PARSER, replyFrom = DEFAULT_REPLY_FROM } = adapter;
+  // Whatever an earlier attempt left there is not this attempt's reply.
+  rmSync(files.outputFile, { recursive: true, force: true });
   // One pass, so a placeholder inside a filled-in value stays as text.
   const filled = argv.map((arg) =>
     arg.replace(PLACEHOLDER, (_, key) => PLACEHOLDERS[key]({ id, request, files })),
@@ -153,5 +176,6 @@ export async function invokeAdapter(adapter, { request, files, timeoutSeconds })
   if (ended.status !== 0) {
     throw failed("reviewer-failed", `exit status ${ended.status ?? ended.signal}`);
   }
-  return PARSERS[parser](ended.stdout, request.reviewer.requestedModel);
+  const output = replyFrom === "stdout" ? ended.stdout : finalMessage(id, files.outputFile);
+  return PARSERS[parser](output, request.reviewer.requestedModel);
 }

@@ -19,6 +19,8 @@ import {
   recorded,
   replyFor,
   report,
+  runWith,
+  scriptedAdapter,
   tempDir,
   write,
 } from "./fixtures/review-harness.mjs";
@@ -38,6 +40,23 @@ function codexRun(options) {
   return { repo, prepared, reply: JSON.parse(replyFor(prepared, report({ verifications: [] }))) };
 }
 
+test("only the final message is read: interim output on stdout is not taken for the report", () => {
+  const { repo, prepared, reply } = codexRun();
+  const codex = fakeCodex({ message: JSON.stringify(reply) });
+  const { status, json } = codex.run(repo, prepared);
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+  assert.deepEqual(readJson(json.reportJson).report, reply);
+});
+
+test("a final message left by an earlier attempt is not taken for a later attempt's", () => {
+  const { repo, prepared } = codexRun();
+  // Only the first call writes one. The others write none.
+  const codex = fakeCodex({ message: "Execution error", firstCallOnly: true });
+  const result = codex.run(repo, prepared);
+  blocked(result, "report-missing");
+  assert.deepEqual(reasons(result.json), ["report-not-json", "report-missing", "report-missing"]);
+});
+
 /** The value that follows `flag`. */
 function valueOf(args, flag) {
   assert.equal(args.filter((arg) => arg === flag).length, 1, `${flag} is passed once`);
@@ -46,7 +65,7 @@ function valueOf(args, flag) {
 
 test("an audit through codex exec is recorded with no handoff (T02), its model requested and unverified", () => {
   const { repo, prepared, reply } = codexRun();
-  const codex = fakeCodex({ stdout: JSON.stringify(reply) });
+  const codex = fakeCodex({ message: JSON.stringify(reply) });
 
   const { status, json } = codex.run(repo, prepared);
   assert.equal(status, 0, JSON.stringify(json, null, 2));
@@ -71,7 +90,7 @@ test("an audit through codex exec is recorded with no handoff (T02), its model r
 /** The one call made for a successful audit. */
 function oneCall() {
   const run = codexRun();
-  const codex = fakeCodex({ stdout: JSON.stringify(run.reply) });
+  const codex = fakeCodex({ message: JSON.stringify(run.reply) });
   assert.equal(codex.run(run.repo, run.prepared).status, 0);
   const [call] = codex.calls();
   return { ...call, prepared: run.prepared };
@@ -113,7 +132,7 @@ test("a change review through codex exec gets the change schema and instructions
   const reply = JSON.parse(
     replyFor({ ...run, ...run.reviews[1] }, changeReport("spec", { verifications: [] })),
   );
-  const codex = fakeCodex({ stdout: JSON.stringify(reply) });
+  const codex = fakeCodex({ message: JSON.stringify(reply) });
 
   const { status, json } = codex.run(repo, run, "CHANGE-SPEC");
   assert.equal(status, 0, JSON.stringify(json, null, 2));
@@ -126,7 +145,7 @@ test("a change review through codex exec gets the change schema and instructions
 test("a source file that codex changes gets its report rejected", () => {
   const { repo, prepared, reply } = codexRun();
   const codex = fakeCodex({
-    stdout: JSON.stringify(reply),
+    message: JSON.stringify(reply),
     writes: { "src/greet.mjs": "export const greet = () => 'edited';\n" },
   });
   blocked(codex.run(repo, prepared), "source-changed");
@@ -162,17 +181,33 @@ test("a missing codex executable ends BLOCKED, never a self-review (T27)", () =>
   assert.deepEqual(recorded(repo), []);
 });
 
+for (const [name, definition] of [
+  ["reads a file its argv never names", { replyFrom: "output-file" }],
+  ["names a file it does not read", { argv: [process.execPath, "-e", "", "{outputFile}"] }],
+]) {
+  test(`an adapter that ${name} is refused before it runs`, () => {
+    const repo = fixtureRepo();
+    const prepared = prepare(repo);
+    const mock = scriptedAdapter({ reply: report() });
+    const base = readJson(join(mock.dir, "mock.json"));
+    write(mock.dir, "mock.json", JSON.stringify({ ...base, ...definition }));
+    blocked(runWith(repo, prepared, mock), "reviewer-unavailable");
+    assert.equal(mock.calls(), 0);
+  });
+}
+
 const reasons = (json) => json.attempts.map((attempt) => attempt.reason);
 
-for (const [name, stdout, exit, reason] of [
-  ["output that is not JSON", "Execution error", 0, "report-not-json"],
-  ["no output", "", 0, "report-not-json"],
+for (const [name, message, exit, reason] of [
+  ["a final message that is not JSON", "Execution error", 0, "report-not-json"],
+  ["an empty final message", "", 0, "report-not-json"],
+  ["no final message", null, 0, "report-missing"],
   ["a report that breaks the schema", JSON.stringify({ runId: "x" }), 0, "report-schema"],
   ["a failing exit status", "{}", 1, "reviewer-failed"],
 ]) {
   test(`${name} from codex records nothing and ends BLOCKED as ${reason}`, () => {
     const { repo, prepared } = codexRun();
-    const codex = fakeCodex({ stdout, exit });
+    const codex = fakeCodex({ message, exit });
 
     const result = codex.run(repo, prepared);
     blocked(result, reason);
