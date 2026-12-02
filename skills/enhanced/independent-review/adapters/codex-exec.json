@@ -1,0 +1,38 @@
+{
+  "argv": [
+    "codex",
+    "exec",
+    "--model={model}",
+    "--sandbox",
+    "read-only",
+    "--ephemeral",
+    "--color",
+    "never",
+    "--output-schema",
+    "{schemaStrict}",
+    "-o",
+    "{outputFile}",
+    "You are the independent reviewer. Follow the instructions below for the request below.\n\nYou are running as an external adapter in a read-only sandbox. Your working directory is the request's snapshotPath. Read files and run the commands the review needs, but a command that must write a file or reach the network is refused there, and a criterion that needs one is UNVERIFIED with that as its limitation. Return the report as your final message, as JSON that matches the output schema, with `verifications` an empty list when the request has no previousFindings.\n\n<instructions>\n{instructions}\n</instructions>\n\n<request>\n{requestJson}\n</request>"
+  ],
+  "replyFrom": "output-file",
+  "probe": {
+    "argv": [
+      "codex",
+      "exec",
+      "--model={model}",
+      "--sandbox",
+      "read-only",
+      "--ephemeral",
+      "--skip-git-repo-check",
+      "--color",
+      "never",
+      "Reply with the single word OK."
+    ],
+    "loginArgv": [
+      "codex",
+      "login",
+      "status"
+    ],
+    "parser": "exit-status"
+  }
+}

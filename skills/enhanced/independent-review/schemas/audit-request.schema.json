@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Acceptance audit request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "reviewId",
+    "operation",
+    "axis",
+    "branch",
+    "targetSha",
+    "snapshotPath",
+    "ticket",
+    "spec",
+    "criteria",
+    "reviewer",
+    "excludedChanges",
+    "reportPath",
+    "instructionsPath",
+    "reportSchemaPath",
+    "requestedAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "reviewId": { "type": "string", "pattern": "^AUDIT-[0-9]{3}$" },
+    "operation": { "const": "acceptance-audit" },
+    "axis": { "const": "acceptance" },
+    "branch": { "type": "string", "minLength": 1 },
+    "targetSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+    "snapshotPath": { "type": "string", "minLength": 1 },
+    "ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "matchesTargetSha", "copyPath"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "matchesTargetSha": { "type": "boolean" },
+        "copyPath": { "type": "string", "minLength": 1 }
+      }
+    },
+    "spec": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["path", "sha256", "matchesTargetSha", "copyPath"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "matchesTargetSha": { "type": "boolean" },
+        "copyPath": { "type": "string", "minLength": 1 }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^AC[0-9]+$" },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "adapter", "requestedModel"],
+      "properties": {
+        "mode": { "enum": ["internal", "external-cli"] },
+        "adapter": { "type": ["string", "null"] },
+        "requestedModel": { "type": "string", "minLength": 1 }
+      }
+    },
+    "excludedChanges": { "type": "array", "items": { "type": "string" } },
+    "reportPath": { "type": "string", "minLength": 1 },
+    "instructionsPath": { "type": "string", "minLength": 1 },
+    "reportSchemaPath": { "type": "string", "minLength": 1 },
+    "previousFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "id", "state", "criterionId", "location", "citation", "evidence", "remedy", "fixCommit", "note"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "id": { "type": "string", "minLength": 1 },
+          "state": { "enum": ["OPEN", "ACCEPTED", "FIXED_PENDING_VERIFICATION", "DISPUTED", "DEFERRED"] },
+          "criterionId": { "type": ["string", "null"] },
+          "location": { "type": "string", "minLength": 1 },
+          "citation": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "string", "minLength": 1 },
+          "remedy": { "type": "string", "minLength": 1 },
+          "fixCommit": { "type": ["string", "null"] },
+          "note": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "requestedAt": { "type": "string", "minLength": 1 }
+  }
+}

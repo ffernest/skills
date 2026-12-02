@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Acceptance audit report, as the reviewer returns it",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "reviewId",
+    "operation",
+    "axis",
+    "targetSha",
+    "selfReportedModel",
+    "criteria",
+    "findings",
+    "limitations",
+    "errors"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "reviewId": { "type": "string", "minLength": 1 },
+    "operation": { "const": "acceptance-audit" },
+    "axis": { "const": "acceptance" },
+    "targetSha": { "type": "string", "minLength": 1 },
+    "selfReportedModel": { "type": ["string", "null"] },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "result",
+          "codeLocations",
+          "tests",
+          "evidence",
+          "limitations",
+          "supersededBy",
+          "ambiguity"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "result": { "enum": ["PASS", "FAIL", "UNVERIFIED", "SUPERSEDED"] },
+          "codeLocations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "line"],
+              "properties": {
+                "path": { "type": "string", "minLength": 1 },
+                "line": { "type": ["integer", "null"], "minimum": 1 }
+              }
+            }
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["command", "outcome", "detail"],
+              "properties": {
+                "command": { "type": "string", "minLength": 1 },
+                "outcome": { "enum": ["passed", "failed", "not-run"] },
+                "detail": { "type": "string" }
+              }
+            }
+          },
+          "evidence": { "type": "string", "minLength": 1 },
+          "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "supersededBy": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["document", "quote"],
+            "properties": {
+              "document": { "type": "string", "minLength": 1 },
+              "quote": { "type": "string", "minLength": 20 }
+            }
+          },
+          "ambiguity": { "type": ["string", "null"], "minLength": 1 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "criterionId",
+          "severity",
+          "blocking",
+          "location",
+          "citation",
+          "evidence",
+          "remedy",
+          "disposition"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^AUD-[0-9]{3}$" },
+          "criterionId": { "type": ["string", "null"] },
+          "severity": { "enum": ["critical", "major", "minor"] },
+          "blocking": { "type": "boolean" },
+          "location": { "type": "string", "minLength": 1 },
+          "citation": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "string", "minLength": 1 },
+          "remedy": { "type": "string", "minLength": 1 },
+          "disposition": { "const": "OPEN" }
+        }
+      }
+    },
+    "verifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "verdict", "evidence"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["VERIFIED", "NOT_FIXED", "RETRACTED"] },
+          "evidence": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Schedule of one implement-spec-reviewed run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "spec", "branch", "tickets"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "spec": { "type": "string", "minLength": 1 },
+    "branch": { "type": "string", "minLength": 1 },
+    "checkpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "runId", "targetSha", "scope", "reopened", "reasons"],
+        "properties": {
+          "at": { "type": "string", "minLength": 1 },
+          "runId": { "type": "string", "minLength": 1 },
+          "targetSha": { "type": "string", "minLength": 1 },
+          "scope": { "enum": ["resolved", "all"] },
+          "reopened": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ticket", "failed"],
+              "properties": {
+                "ticket": { "type": "string", "minLength": 1 },
+                "failed": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            }
+          },
+          "reasons": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "final": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["at", "runId", "targetSha", "outcome", "reasons"],
+      "properties": {
+        "at": { "type": "string", "minLength": 1 },
+        "runId": { "type": "string", "minLength": 1 },
+        "targetSha": { "type": "string", "minLength": 1 },
+        "outcome": { "enum": ["COMPLETE", "COMPLETE_WITH_WARNINGS", "BLOCKED", "FAILED"] },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ticket", "started", "merge", "blocked"],
+        "properties": {
+          "ticket": { "type": "string", "minLength": 1 },
+          "started": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["at", "baseSha", "branch", "worktree"],
+            "properties": {
+              "at": { "type": "string", "minLength": 1 },
+              "baseSha": { "type": "string", "minLength": 1 },
+              "branch": { "type": "string", "minLength": 1 },
+              "worktree": { "type": "string", "minLength": 1 }
+            }
+          },
+          "merge": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["beganAt", "before", "tip"],
+            "properties": {
+              "beganAt": { "type": "string", "minLength": 1 },
+              "before": { "type": "string", "minLength": 1 },
+              "tip": { "type": "string", "minLength": 1 },
+              "endedAt": { "type": "string", "minLength": 1 },
+              "after": { "type": "string", "minLength": 1 }
+            }
+          },
+          "reopened": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["at", "checkpoint", "failed"],
+            "properties": {
+              "at": { "type": "string", "minLength": 1 },
+              "checkpoint": { "type": "string", "minLength": 1 },
+              "failed": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            }
+          },
+          "repair": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["beganAt", "before"],
+            "properties": {
+              "beganAt": { "type": "string", "minLength": 1 },
+              "before": { "type": "string", "minLength": 1 }
+            }
+          },
+          "blocked": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["at", "question"],
+            "properties": {
+              "at": { "type": "string", "minLength": 1 },
+              "question": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "name": "enhanced-skills",
+  "owner": {
+    "name": "Ernest Fung",
+    "url": "https://github.com/ffernest"
+  },
+  "description": "Matt Pocock's engineering skills, extended with enhanced workflows.",
+  "plugins": [
+    {
+      "name": "enhanced-engineering-skills",
+      "source": "./",
+      "description": "Matt Pocock's engineering skills, extended with enhanced workflows. Install instead of mattpocock-skills.",
+      "category": "engineering",
+      "skills": [
+        "./skills/engineering/ask-matt",
+        "./skills/engineering/diagnosing-bugs",
+        "./skills/engineering/grill-with-docs",
+        "./skills/engineering/triage",
+        "./skills/engineering/improve-codebase-architecture",
+        "./skills/engineering/setup-matt-pocock-skills",
+        "./skills/engineering/tdd",
+        "./skills/engineering/to-spec",
+        "./skills/engineering/to-tickets",
+        "./skills/engineering/wayfinder",
+        "./skills/engineering/implement",
+        "./skills/engineering/implement-spec",
+        "./skills/engineering/prototype",
+        "./skills/engineering/research",
+        "./skills/engineering/domain-modeling",
+        "./skills/engineering/codebase-design",
+        "./skills/engineering/code-review",
+        "./skills/engineering/pr",
+        "./skills/engineering/retro",
+        "./skills/engineering/wizard",
+        "./skills/productivity/grill-me",
+        "./skills/productivity/grilling",
+        "./skills/productivity/handoff",
+        "./skills/productivity/teach",
+        "./skills/productivity/to-questionnaire",
+        "./skills/productivity/wait-what",
+        "./skills/productivity/writing-for-agents",
+        "./skills/enhanced/acceptance-audit",
+        "./skills/enhanced/change-review",
+        "./skills/enhanced/implement-reviewed",
+        "./skills/enhanced/implement-spec-reviewed",
+        "./skills/enhanced/independent-review",
+        "./skills/enhanced/resolve-review",
+        "./skills/enhanced/review-and-resolve",
+        "./skills/enhanced/review-resolve",
+        "./skills/enhanced/review-resolve-spec",
+        "./skills/enhanced/setup-enhanced-workflows",
+        "./skills/enhanced/ticket-lifecycle"
+      ]
+    }
+  ]
+}

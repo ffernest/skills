@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec audit request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "reviewId",
+    "operation",
+    "axis",
+    "branch",
+    "targetSha",
+    "snapshotPath",
+    "spec",
+    "tickets",
+    "lastTicketNumber",
+    "reviewer",
+    "excludedChanges",
+    "reportPath",
+    "instructionsPath",
+    "reportSchemaPath",
+    "requestedAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "reviewId": { "const": "SPEC-AUDIT" },
+    "operation": { "const": "spec-audit" },
+    "axis": { "const": "spec-wide" },
+    "branch": { "type": "string", "minLength": 1 },
+    "targetSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+    "snapshotPath": { "type": "string", "minLength": 1 },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "matchesTargetSha", "copyPath"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "matchesTargetSha": { "type": "boolean" },
+        "copyPath": { "type": "string", "minLength": 1 }
+      }
+    },
+    "lastTicketNumber": { "type": "integer", "minimum": 0 },
+    "notDue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256", "matchesTargetSha", "copyPath"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "matchesTargetSha": { "type": "boolean" },
+          "copyPath": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256", "matchesTargetSha", "copyPath", "blockedBy", "criteria"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "matchesTargetSha": { "type": "boolean" },
+          "copyPath": { "type": "string", "minLength": 1 },
+          "blockedBy": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "text"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^AC[0-9]+$" },
+                "text": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "adapter", "requestedModel"],
+      "properties": {
+        "mode": { "enum": ["internal", "external-cli"] },
+        "adapter": { "type": ["string", "null"] },
+        "requestedModel": { "type": "string", "minLength": 1 }
+      }
+    },
+    "excludedChanges": { "type": "array", "items": { "type": "string" } },
+    "reportPath": { "type": "string", "minLength": 1 },
+    "instructionsPath": { "type": "string", "minLength": 1 },
+    "reportSchemaPath": { "type": "string", "minLength": 1 },
+    "requestedAt": { "type": "string", "minLength": 1 }
+  }
+}

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Acceptance Audit"
+  short_description: "Check acceptance criteria against the code"

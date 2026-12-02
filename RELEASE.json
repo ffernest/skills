@@ -1,0 +1,76 @@
+{
+  "version": "0.1.0",
+  "tag": "enhanced-v0.1.0",
+  "sourceSha": "4a29971bbe5916a1d85cb28cb3fe7bc56673f86c",
+  "upstreamBaseline": {
+    "sha": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
+    "pluginVersion": "1.3.2"
+  },
+  "hostsGated": [
+    "claude",
+    "codex",
+    "cursor",
+    "antigravity"
+  ],
+  "hostsNotGated": [],
+  "hosts": {
+    "claude": "2.1.334 (Claude Code)",
+    "codex": "codex-cli 0.172.0",
+    "cursor": "2026.12.02-5c6ebdc",
+    "antigravity": "1.5.22"
+  },
+  "gates": [
+    {
+      "id": "frontmatter",
+      "harness": "all",
+      "command": "node scripts/check-frontmatter.mjs",
+      "seconds": 0
+    },
+    {
+      "id": "upstream-contract",
+      "harness": "all",
+      "command": "node scripts/enhanced/upstream-contract.mjs check",
+      "seconds": 0
+    },
+    {
+      "id": "downstream-tests",
+      "harness": "all",
+      "command": "node --test scripts/enhanced/*.test.mjs",
+      "seconds": 385
+    },
+    {
+      "id": "claude-validate",
+      "harness": "claude",
+      "command": "claude plugin validate \"$RELEASE_BUNDLE\" --strict",
+      "seconds": 1
+    },
+    {
+      "id": "claude-install",
+      "harness": "claude",
+      "command": "node scripts/enhanced/smoke-install.mjs claude",
+      "seconds": 2
+    },
+    {
+      "id": "codex-install",
+      "harness": "codex",
+      "command": "node scripts/enhanced/smoke-install.mjs codex",
+      "seconds": 1
+    },
+    {
+      "id": "cursor-install",
+      "harness": "cursor",
+      "command": "node scripts/enhanced/smoke-native.mjs cursor-skills cursor-plugin",
+      "seconds": 43
+    },
+    {
+      "id": "antigravity-install",
+      "harness": "antigravity",
+      "command": "node scripts/enhanced/smoke-native.mjs antigravity antigravity-workspace",
+      "seconds": 7
+    }
+  ],
+  "zip": {
+    "name": "enhanced-engineering-skills-0.1.0.zip",
+    "sha256": "cb175781a20ba5ed4908a968f2a5344206b907325288fcb5c89a803ed4d4e227"
+  }
+}

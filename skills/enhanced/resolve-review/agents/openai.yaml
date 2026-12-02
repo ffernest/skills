@@ -1,0 +1,3 @@
+interface:
+  display_name: "Resolve Review"
+  short_description: "Validate findings, fix them test-first and commit"

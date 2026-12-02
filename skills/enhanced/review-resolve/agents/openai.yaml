@@ -1,0 +1,5 @@
+interface:
+  display_name: "Review Resolve"
+  short_description: "Audit a ticket against the current code"
+policy:
+  allow_implicit_invocation: false

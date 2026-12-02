@@ -1,0 +1,5 @@
+interface:
+  display_name: "Review Resolve Spec"
+  short_description: "Audit a spec's tickets against the current code"
+policy:
+  allow_implicit_invocation: false

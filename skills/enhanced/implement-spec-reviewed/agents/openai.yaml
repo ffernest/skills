@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Spec Reviewed"
+  short_description: "Pre-flight a spec once, then implement it unattended with a review gate per ticket, integration checkpoints and a final spec gate"
+policy:
+  allow_implicit_invocation: false
