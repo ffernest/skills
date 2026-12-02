@@ -22,7 +22,7 @@ Both modes leave source files as they are, and you make no commit. A `repair` mo
    - the paths of `SUMMARY.md` and every review's report file, left uncommitted for the user
    - the branch, the target SHA, the requested model and `modelEvidence` of the reviewers
    - each ticket with its four result counts, `PASS`, `FAIL`, `UNVERIFIED` and `SUPERSEDED`, apart, and the status it was left in
-   - the **tickets reopened**, each with its failed criteria. A ticket that a later ticket broke is reopened for its own failed criteria, and the later ticket is reopened only when its own criteria fail
+   - the **tickets reopened**, each with its failed criteria, and any ticket that was open already and still fails, apart, since it is no reopen. A ticket that a later ticket broke is reopened for its own failed criteria, and the later ticket is reopened only when its own criteria fail
    - the **dependants reassessed**: each transitive dependant of a reopened ticket with `reopened` or `preserved`. An unaffected ticket keeps its status
    - the **spec** verdict: `specBlocked` and each reason. All tickets passing does not clear it while a gap stands. An `UNVERIFIED` criterion leaves the ticket as it is while the spec stays blocked
    - each gap with its kind, `requirement` and evidence, and each proposed ticket, saying plainly whether it was created

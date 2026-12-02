@@ -33,7 +33,7 @@ The ticket is left uncommitted for the user.
 
 It checks that HEAD, the spec and every ticket are as the audit pinned them before it writes any, under one lock, and it creates no ticket. It prints what `spec-status` prints, plus `reopened` and `changed`:
 
-- `reopened`: the tickets with a failed criterion. `reassessed`: each transitive dependant of those, with `reopened` or `preserved`, which its own audit decided.
+- `reopened`: the tickets taken from `resolved` to `ready-for-agent` for a failed criterion. A ticket that was open already and fails keeps its status, is no reopen, and still blocks the spec through `reasons`. `reassessed`: each transitive dependant of those, with `reopened` or `preserved`, which its own audit decided.
 - `specBlocked` and its `reasons`. An `UNVERIFIED` criterion leaves a ticket as it is and the spec blocked, and so does a blocking gap while every ticket passes.
 - `proposedTickets`: proposals from the spec audit, for the user to approve. They exist only as text until the user approves one.
 

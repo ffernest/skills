@@ -429,6 +429,87 @@ test("a requirement no ticket covers proposes a ticket that exists only once the
   );
 });
 
+const SECOND = {
+  ...UNCOVERED,
+  id: "GAP-003",
+  requirement: "Shouting a greeting turns it into capital letters.",
+  proposedTicket: {
+    title: "Shout in the monthly report",
+    whatToBuild: "The monthly report shouts its heading.",
+    blockedBy: [],
+    criteria: ["the report heading is in capital letters"],
+  },
+};
+
+test("a proposed ticket is created at the path and number the user was shown, whatever the order of approval", () => {
+  const repo = specRepo();
+  const run = audited(repo, ALL_PASS, { gaps: [UNCOVERED, SECOND] });
+  const shown = ok(repo, "spec-status", "--run-dir", run.runDir).proposedTickets;
+  assert.deepEqual(
+    shown.map((p) => [p.gap, p.path]),
+    [
+      ["GAP-002", path("05-report-the-monthly-greeting-count")],
+      ["GAP-003", path("06-shout-in-the-monthly-report")],
+    ],
+  );
+
+  const create = (gap) => ok(repo, "create-ticket", "--run-dir", run.runDir, "--gap", gap, "--statement", "yes");
+  // The second proposal first: the first one's number is still free.
+  const second = create("GAP-003");
+  assert.equal(second.ticket, shown[1].path);
+  assert.equal(read(repo, second.ticket), shown[1].markdown);
+  const first = create("GAP-002");
+  assert.equal(first.ticket, shown[0].path);
+  assert.equal(read(repo, first.ticket), shown[0].markdown);
+
+  // What was shown stays the same once some of it exists.
+  assert.deepEqual(ok(repo, "spec-status", "--run-dir", run.runDir).proposedTickets.map((p) => p.path), shown.map((p) => p.path));
+});
+
+test("create-ticket refuses a number another ticket has taken since", () => {
+  const repo = specRepo();
+  const run = audited(repo, ALL_PASS, { gaps: [UNCOVERED] });
+  write(repo, path("05-something-else"), ticket("05", "Something else", { status: "ready-for-agent", criteria: ["it works"] }));
+  const refused = cli(repo, "create-ticket", "--run-dir", run.runDir, "--gap", "GAP-002", "--statement", "yes");
+  blocked(refused, "number-taken");
+  assert.deepEqual(ticketFiles(repo), [...Object.keys(TICKETS).map((id) => `${id}.md`), "05-something-else.md"]);
+});
+
+test("a ticket that is already open and fails is not reopened, and reassesses no dependant", () => {
+  const open = ticket("02", "Shout a greeting", {
+    blockedBy: "01 (Greet by name)",
+    status: "ready-for-agent",
+    criteria: ['shout("Ada") returns "HELLO, ADA"'],
+  });
+  // 01 is open and fails, so 02 and 03 depend on a ticket nothing reopened.
+  const first = ticket("01", "Greet by name", {
+    status: "ready-for-agent",
+    criteria: ['greet("Ada") returns "Hello, Ada"', 'greet with no name returns "Hello, stranger"'],
+  });
+  const repo = specRepo({ [path("01-greet")]: first, [path("02-shout")]: open });
+  const run = audited(repo, { ...ALL_PASS, "01-greet": [FAIL, PASS] });
+  const json = ok(repo, "reopen-spec", "--run-dir", run.runDir);
+
+  assert.deepEqual(json.reopened, []);
+  assert.deepEqual(json.reassessed, []);
+  assert.equal(json.changed, false);
+  // It is still a defect: the spec stays blocked, and the ticket says what failed.
+  assert.equal(json.specBlocked, true);
+  assert.deepEqual(json.reasons, ["01-greet: AC1 failed"]);
+  assert.deepEqual(json.tickets.find((t) => t.ticket === "01-greet").failed, ["AC1"]);
+  assert.equal(read(repo, path("01-greet")), first);
+  assert.equal(read(repo, path("02-shout")), open);
+});
+
+test("a resolved ticket with an ambiguity goes to needs-info, which is not a reopen", () => {
+  const repo = specRepo();
+  const ambiguous = { ...UNVERIFIED, ambiguity: "Does greet trim the name?" };
+  const run = audited(repo, { ...ALL_PASS, "04-count": [ambiguous] });
+  const json = ok(repo, "reopen-spec", "--run-dir", run.runDir);
+  assert.deepEqual(json.tickets.find((t) => t.ticket === "04-count").status, { before: "resolved", after: "needs-info" });
+  assert.deepEqual(json.reopened, []);
+});
+
 test("create-ticket refuses a gap with no proposal, and one the audit never reported", () => {
   const repo = specRepo();
   const run = audited(repo, ALL_PASS, { gaps: [GAP] });

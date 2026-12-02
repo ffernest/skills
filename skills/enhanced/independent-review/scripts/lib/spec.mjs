@@ -114,6 +114,8 @@ export function prepareSpec({ spec, isolate = false }) {
       axis: "spec-wide",
       instructionsPath: SPEC_INSTRUCTIONS,
       reportSchemaPath: schemaPath("spec-audit-report"),
+      // Every file of the feature, closed tickets too: a proposal numbers from here.
+      lastTicketNumber: lastNumber(repo, located.featureDir),
       tickets: pinned.map(({ id, pinned: document, blockedBy, criteria }) => ({
         id,
         ...document,
@@ -174,7 +176,7 @@ function consolidated(found) {
   return [...groups.values()];
 }
 
-/** The ticket numbers taken in a feature, for the next to follow. */
+/** The highest ticket number in a feature, for the next to follow. */
 function lastNumber(repo, featureDir) {
   return Math.max(0, ...ticketPaths(repo, featureDir).map((path) => numberOf(basename(path))));
 }
@@ -228,7 +230,11 @@ function assess({ repository, wide, audits }) {
 
   const order = wide.request.tickets.map(({ id }) => id);
   const blockers = new Map(wide.request.tickets.map(({ id, blockedBy }) => [id, blockedBy]));
-  const reopen = results.filter(({ failed }) => failed.length > 0).map(({ ticket }) => ticket);
+  // Reopened is a move out of done. A ticket that was open already, or goes to needs-info,
+  // is still failing (a reason below) but was not reopened, so it reassesses no dependant.
+  const reopen = results
+    .filter(({ status }) => status.before === STATUS.resolved && status.after === STATUS.readyForAgent)
+    .map(({ ticket }) => ticket);
   const behind = (id, seen = new Set()) => {
     for (const blocker of blockers.get(id) ?? []) {
       if (!seen.has(blocker)) behind(blocker, seen.add(blocker));
@@ -251,12 +257,14 @@ function assess({ repository, wide, audits }) {
     ...gaps.filter(({ blocking }) => blocking).map(({ id, evidence }) => `${id}: ${oneLine(evidence)}`),
   ];
 
-  let next = lastNumber(repository, dirname(dirname(results[0].path)));
+  // Numbered from what the feature held at prepare, in gap order, so what the
+  // user was shown does not move as other proposals are approved.
+  const featureDir = dirname(dirname(results[0].path));
   const proposedTickets = gaps
     .filter(({ proposedTicket }) => proposedTicket)
-    .map(({ id, proposedTicket }) => ({
+    .map(({ id, proposedTicket }, index) => ({
       gap: id,
-      ...proposalFile(++next, proposedTicket, dirname(dirname(results[0].path))),
+      ...proposalFile(wide.request.lastTicketNumber + index + 1, proposedTicket, featureDir),
     }));
 
   const findings = consolidated([
@@ -433,8 +441,13 @@ export async function createTicket({ "run-dir": runDir, gap: gapId, statement })
     if (given.some((a) => a.gap === gapId)) {
       throw new Blocked("ticket-exists", `${gapId} already has its ticket, ${given.find((a) => a.gap === gapId).ticket}.`);
     }
-    const featureDir = dirname(dirname(view.results[0].path));
-    const file = proposalFile(lastNumber(repository, featureDir) + 1, gap.proposedTicket, featureDir);
+    // The ticket the user was shown. Its number is taken if any ticket has it now.
+    const file = view.proposedTickets.find((proposal) => proposal.gap === gapId);
+    const number = numberOf(basename(file.path));
+    const taken = ticketPaths(repository, dirname(dirname(file.path))).filter((path) => numberOf(basename(path)) === number);
+    if (taken.length > 0) {
+      throw new Blocked("number-taken", `Ticket number ${number} is taken by ${taken.join(", ")}, so ${file.path} is not created.`, taken);
+    }
     // Never over a file that is there.
     writeFileSync(join(repository, file.path), file.markdown, { flag: "wx" });
     mkdirSync(open.run.reportDir, { recursive: true });
