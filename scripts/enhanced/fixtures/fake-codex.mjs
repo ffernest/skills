@@ -5,7 +5,7 @@
 // that names no type.
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { cliAtWith, cliWith, tempDir } from "./review-harness.mjs";
+import { cliWith, tempDir } from "./review-harness.mjs";
 
 const SCRIPT = `
 const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
@@ -51,7 +51,7 @@ if (hang) setInterval(() => {}, 1000);
  * ({path: text}) in its working directory. `calls()` lists each call as
  * {args, cwd, schema}. `run` runs the CLI with this `codex` first on PATH.
  */
-export function fakeCodex({ stdout = "", stderr = "", exit = 0, hang = false, writes = {}, cliPath } = {}) {
+export function fakeCodex({ stdout = "", stderr = "", exit = 0, hang = false, writes = {} } = {}) {
   const dir = tempDir();
   const text = typeof stdout === "string" ? stdout : JSON.stringify(stdout);
   writeFileSync(join(dir, "plan.json"), JSON.stringify({ stdout: text, stderr, exit, hang, writes }));
@@ -69,7 +69,7 @@ export function fakeCodex({ stdout = "", stderr = "", exit = 0, hang = false, wr
   const env = { PATH: [dir, process.env.PATH].join(delimiter) };
   const run = (repo, prepared, review) => {
     const args = ["run", "--run-dir", prepared.runDir, ...(review ? ["--review", review] : [])];
-    return cliPath ? cliAtWith(cliPath, env, repo, ...args) : cliWith(env, repo, ...args);
+    return cliWith(env, repo, ...args);
   };
   return { calls, run };
 }

@@ -80,11 +80,16 @@ function instructions({ id, request }) {
   return readFileSync(path, "utf8").trim();
 }
 
-/** The report schema as one argument, without the dialect URI that claude rejects. */
-function inlineSchema(path) {
+/** The schema in `path` without its dialect URI, which neither claude nor codex accepts. */
+function schemaWithoutDialect(path) {
   const { $schema, ...schema } = JSON.parse(readFileSync(path, "utf8"));
-  return JSON.stringify(schema);
+  return schema;
 }
+
+/** The report schema as one argument. */
+const inlineSchema = (path) => JSON.stringify(schemaWithoutDialect(path));
+
+const jsonType = (value) => (Number.isInteger(value) ? "integer" : typeof value);
 
 /**
  * The same schema for a host whose structured output wants every property
@@ -92,8 +97,6 @@ function inlineSchema(path) {
  * required one, so the reviewer states it, as an empty list where it has nothing.
  * A bare const or enum gets the type of its (first) value, which that host also wants.
  */
-const jsonType = (value) => (Number.isInteger(value) ? "integer" : typeof value);
-
 function strictify(schema) {
   if (Array.isArray(schema)) return schema.map(strictify);
   if (typeof schema !== "object" || schema === null) return schema;
@@ -106,12 +109,12 @@ function strictify(schema) {
 
 /** Writes the report schema in that form to `target` and gives its path. */
 function strictSchemaFile(path, target) {
-  const { $schema, ...schema } = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(target, JSON.stringify(strictify(schema)));
+  writeFileSync(target, JSON.stringify(strictify(schemaWithoutDialect(path))));
   return target;
 }
 
-// What each {placeholder} of an argv stands for. Only those used are evaluated.
+// What each {placeholder} of an argv stands for. Only those used are evaluated,
+// and schemaStrict writes the file it names.
 const PLACEHOLDERS = {
   model: ({ request }) => request.reviewer.requestedModel,
   request: ({ files }) => files.request,
