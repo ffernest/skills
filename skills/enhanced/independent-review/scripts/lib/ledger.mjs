@@ -57,7 +57,18 @@ export function newLedger(located, roundBudget) {
 /** The ledger on disk, or null when the ticket has none. */
 export function readLedger(repo, located) {
   const path = ledgerPath(repo, located);
-  if (!existsSync(path)) return null;
+  if (!existsSync(path)) {
+    // A ledger this clone wrote and that is gone was deleted, which would reset the rounds.
+    if (existsSync(receiptPath(repo, located))) {
+      throw new Blocked(
+        "ledger-untrusted",
+        `${path} is missing, but this CLI wrote it before. Deleting it would reset the review ` +
+          "rounds, so no gate decision rests on a new one. Restore it, or the user deletes the receipt.",
+        [receiptPath(repo, located)],
+      );
+    }
+    return null;
+  }
   const text = readFileSync(path, "utf8");
   const damaged = (details) =>
     new Blocked("ledger-invalid", `${path} is not a gate ledger this CLI wrote.`, details);

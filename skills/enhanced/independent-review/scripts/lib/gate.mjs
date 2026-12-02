@@ -153,13 +153,21 @@ export function gateRound({ ticket, audit, change }) {
         "Change review findings stand, and only a change review can rule on them. Pass --change.",
       );
     }
+    const previous = ledger.rounds.at(-1);
+    // Code changed since the last review is a remediation diff, which only a change review judges.
+    if (previous && previous.targetSha !== targetSha && !changeRun) {
+      throw new Blocked(
+        "change-review-missing",
+        `HEAD moved on from ${previous.targetSha}, so the new commits need a change review. ` +
+          "Pass --change.",
+      );
+    }
     const { request: auditRequest } = auditRun.reviews[0].review;
     const runIds = [auditRun.runId, changeRun?.runId].filter(Boolean);
     const taken = (r) => [r.audit.runId, r.change?.runId].some((id) => id && runIds.includes(id));
     if (ledger.rounds.some(taken)) {
       throw new Blocked("round-already-ingested", "A run of this round is already in the ledger.");
     }
-    const previous = ledger.rounds.at(-1);
     if (previous && !isAncestor(repo, previous.targetSha, targetSha)) {
       throw new Blocked(
         "not-a-descendant",
@@ -293,11 +301,13 @@ export function gateDisposition({ ticket, finding: key, as, ...options }) {
     if (as === "fixed") {
       const sha = resolveCommit(repo, requireWords(options, "commit", as));
       const { targetSha: head } = pinHead(repo);
-      if (sha === finding.reviewedSha || !isAncestor(repo, finding.reviewedSha, sha) || !isAncestor(repo, sha, head)) {
+      // The fix answers the latest review, so a fix already judged cannot be offered again.
+      const reviewed = ledger.rounds.at(-1).targetSha;
+      if (sha === reviewed || !isAncestor(repo, reviewed, sha) || !isAncestor(repo, sha, head)) {
         throw new Blocked(
           "fix-not-after-review",
-          `${sha} is not a commit made after ${finding.reviewedSha} and on this branch, so it ` +
-            "cannot be the fix for a finding of that review.",
+          `${sha} is not a commit made after ${reviewed}, the latest review, and on this branch, ` +
+            "so it cannot be the fix for a finding that review left standing.",
         );
       }
       finding.fixCommit = sha;
@@ -422,6 +432,57 @@ function movedRequirements(repo, located, round, ticketText) {
   return moved;
 }
 
+/** Sets the ticket to resolved and ticks what the last audit found PASS, under the tracker lock. */
+function resolveTicket(repo, located, round) {
+  const file = join(repo, located.path);
+  const passed = round.audit.criteria.filter((c) => c.result === "PASS").map((c) => c.id);
+  return withLock(join(gitDirectory(repo), "enhanced-tracker.lock"), "tracker-locked", () => {
+    const source = readTicket(file);
+    // Under the lock, with the criteria and spec as the last audit judged them.
+    const moved = movedRequirements(repo, located, round, source);
+    if (moved.length > 0) {
+      throw new Blocked(FRESH_REASON, "The requirements moved while closing. No ticket was changed.", moved);
+    }
+    const ticked = criteriaItems(source)
+      .filter((c) => !c.ticked && passed.includes(c.id))
+      .map((c) => c.id);
+    const next = rewriteTicket(source, { status: "resolved", tick: passed });
+    if (next !== source) writeAtomically(file, next);
+    return { after: "resolved", ticked };
+  });
+}
+
+/** The run summary: outcome, rounds, unresolved IDs, approved exceptions, gates, final HEAD, ticket state, next action. */
+function buildSummary({ ledger, located, outcome, reasons, nextAction, facts, ticketState, head }) {
+  return {
+    schemaVersion: 1,
+    ticket: located.path,
+    outcome,
+    reasons,
+    rounds: {
+      used: ledger.rounds.length,
+      allowed: roundsAllowed(ledger),
+      left: roundsLeft(ledger),
+      list: ledger.rounds.map((r) => ({
+        round: r.round,
+        targetSha: r.targetSha,
+        auditRunId: r.audit.runId,
+        changeRunId: r.change?.runId ?? null,
+      })),
+    },
+    unresolved: ledger.findings.filter((f) => STANDING.includes(f.state)).map(summaryOf),
+    approvedExceptions: ledger.findings
+      .filter((f) => EXCEPTIONS.includes(f.state))
+      .map((f) => ({ ...summaryOf(f), followUp: f.state === STATE.tracked ? f.note : null })),
+    approvals: ledger.approvals,
+    gates: facts.checks.results,
+    finalHead: head,
+    ticketState,
+    nextAction,
+    closedAt: now(),
+  };
+}
+
 export function gateClose({ ticket, check = [] }) {
   return withLedger({ ticket }, async ({ repo, located, ledger }) => {
     const config = loadConfig(repo);
@@ -450,52 +511,9 @@ export function gateClose({ ticket, check = [] }) {
     const { outcome, reasons, nextAction } = decide(facts);
 
     const ticketState = { path: located.path, before: facts.ticketStatus, after: facts.ticketStatus, ticked: [] };
-    if (resolves(outcome)) {
-      const passed = latestRound.audit.criteria.filter((c) => c.result === "PASS").map((c) => c.id);
-      await withLock(join(gitDirectory(repo), "enhanced-tracker.lock"), "tracker-locked", () => {
-        const source = readTicket(ticketFile);
-        // Under the lock, with the criteria and spec as the last audit judged them.
-        const moved = movedRequirements(repo, located, latestRound, source);
-        if (moved.length > 0) {
-          throw new Blocked(FRESH_REASON, "The requirements moved while closing. No ticket was changed.", moved);
-        }
-        const newlyTicked = criteriaItems(source)
-          .filter((c) => !c.ticked && passed.includes(c.id))
-          .map((c) => c.id);
-        const next = rewriteTicket(source, { status: "resolved", tick: passed });
-        if (next !== source) writeAtomically(ticketFile, next);
-        ticketState.after = "resolved";
-        ticketState.ticked = newlyTicked;
-      });
-    }
+    if (resolves(outcome)) Object.assign(ticketState, await resolveTicket(repo, located, latestRound));
 
-    const summary = {
-      schemaVersion: 1,
-      ticket: located.path,
-      outcome,
-      reasons,
-      rounds: {
-        used: ledger.rounds.length,
-        allowed: roundsAllowed(ledger),
-        left: roundsLeft(ledger),
-        list: ledger.rounds.map((r) => ({
-          round: r.round,
-          targetSha: r.targetSha,
-          auditRunId: r.audit.runId,
-          changeRunId: r.change?.runId ?? null,
-        })),
-      },
-      unresolved: ledger.findings.filter((f) => STANDING.includes(f.state)).map(summaryOf),
-      approvedExceptions: ledger.findings
-        .filter((f) => EXCEPTIONS.includes(f.state))
-        .map((f) => ({ ...summaryOf(f), followUp: f.state === STATE.tracked ? f.note : null })),
-      approvals: ledger.approvals,
-      gates: facts.checks.results,
-      finalHead: head,
-      ticketState,
-      nextAction,
-      closedAt: now(),
-    };
+    const summary = buildSummary({ ledger, located, outcome, reasons, nextAction, facts, ticketState, head });
     const directory = dirname(join(repo, located.featureDir, "reviews", located.id, "gate.json"));
     writeAtomically(join(directory, "summary.json"), jsonText(summary));
     writeAtomically(join(directory, "summary.md"), renderSummary(summary));
@@ -517,32 +535,32 @@ export function gateClose({ ticket, check = [] }) {
   });
 }
 
-const line = (text) => String(text).replace(/\s+/g, " ").trim().replaceAll("<", "&lt;");
+const oneLine = (text) => String(text).replace(/\s+/g, " ").trim().replaceAll("<", "&lt;");
 
 function renderSummary(s) {
   const bullets = (items, show) => (items.length === 0 ? ["- none"] : items.map((i) => `- ${show(i)}`));
   return [
     `# Review gate: ${s.outcome}`,
     "",
-    `- Ticket: ${line(s.ticket)} (${s.ticketState.before} to ${s.ticketState.after})`,
+    `- Ticket: ${oneLine(s.ticket)} (${s.ticketState.before} to ${s.ticketState.after})`,
     `- Final HEAD: ${s.finalHead}`,
     `- Rounds: ${s.rounds.used} of ${s.rounds.allowed}`,
-    `- Next action: ${line(s.nextAction)}`,
+    `- Next action: ${oneLine(s.nextAction)}`,
     "",
     "## Reasons",
-    ...bullets(s.reasons, (r) => `${r.reason}: ${line(r.message)} ${r.details.map(line).join("; ")}`),
+    ...bullets(s.reasons, (r) => `${r.reason}: ${oneLine(r.message)} ${r.details.map(oneLine).join("; ")}`),
     "",
     "## Unresolved findings",
-    ...bullets(s.unresolved, (f) => `${f.key} ${f.state}${f.blocking ? ", blocking" : ""} at ${line(f.location)}`),
+    ...bullets(s.unresolved, (f) => `${f.key} ${f.state}${f.blocking ? ", blocking" : ""} at ${oneLine(f.location)}`),
     "",
     "## Approved exceptions",
-    ...bullets(s.approvedExceptions, (f) => `${f.key} ${f.state}${f.followUp ? `, follow-up ${line(f.followUp)}` : ""}`),
+    ...bullets(s.approvedExceptions, (f) => `${f.key} ${f.state}${f.followUp ? `, follow-up ${oneLine(f.followUp)}` : ""}`),
     "",
     "## Approvals",
-    ...bullets(s.approvals, (a) => `${a.kind}${a.finding ? ` ${a.finding}` : ""}: "${line(a.statement)}"`),
+    ...bullets(s.approvals, (a) => `${a.kind}${a.finding ? ` ${a.finding}` : ""}: "${oneLine(a.statement)}"`),
     "",
     "## Quality gates",
-    ...bullets(s.gates, (g) => `${line(g.command)}: ${g.status}`),
+    ...bullets(s.gates, (g) => `${oneLine(g.command)}: ${g.status}`),
     "",
   ].join("\n");
 }

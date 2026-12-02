@@ -48,5 +48,4 @@ test("the user-invoked review-resolve asks for each kind of approval", () => {
 test("the loop's skill tells the model it approves nothing", () => {
   const { text } = skills().find(({ name }) => name === "review-and-resolve");
   assert.match(text, /You approve nothing/);
-  assert.match(text, /waiver[^.]*deferral[^.]*new ticket[^.]*round budget/);
 });

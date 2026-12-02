@@ -3,7 +3,7 @@
 // codes, JSON output and files. Reviewers are internal, so each test plays the
 // reviewer by writing the report a subagent would.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -87,6 +87,17 @@ function commit(repo, message, files = { "src/greet.mjs": `export const greet = 
   return git(repo, "rev-parse", "HEAD");
 }
 
+/** A change review of everything since `base`, both axes clean, recorded. */
+function changeReview(repo, base) {
+  const run = ok(repo, "prepare-change", "--ticket", TICKET, "--base", base, "--cumulative");
+  for (const review of run.reviews) {
+    const clean = changeReport(review.axis);
+    writeFileSync(review.reportPath, replyFor({ ...run, ...review }, clean));
+    ok(repo, "record", "--run-dir", run.runDir, "--review", review.reviewId);
+  }
+  return run;
+}
+
 const gate = (repo, command, ...args) => cli(repo, command, "--ticket", TICKET, ...args);
 const gateOk = (repo, command, ...args) => ok(repo, command, "--ticket", TICKET, ...args);
 const round = (repo, runs, ...extra) =>
@@ -133,6 +144,7 @@ test("a clean first review completes early, resolves the ticket and ticks the ve
 test("three rounds with a blocker left end BLOCKED, the ticket open and the work kept (T07)", () => {
   const repo = repoWith();
   const ticketBefore = read(repo, TICKET);
+  const base = git(repo, "rev-parse", "HEAD");
   round(repo, { audit: audit(repo, () => failing()) });
 
   const commits = [];
@@ -144,7 +156,7 @@ test("three rounds with a blocker left end BLOCKED, the ticket open and the work
     const next = audit(repo, (request) =>
       failing({ findings: [], verifications: verdicts(request, "NOT_FIXED", "still ignores a missing name") }),
     );
-    const { roundsLeft } = round(repo, { audit: next });
+    const { roundsLeft } = round(repo, { audit: next, change: changeReview(repo, base) });
     assert.equal(roundsLeft, 1 - index);
     assert.equal(stateOf(repo, key), "OPEN");
   }
@@ -152,7 +164,11 @@ test("three rounds with a blocker left end BLOCKED, the ticket open and the work
 
   // A fourth round is not allowed.
   const fourth = audit(repo, (request) => failing({ findings: [], verifications: verdicts(request, "NOT_FIXED") }));
-  gateRefusal(gate(repo, "gate-round", "--audit", fourth.runDir), "round-budget-exhausted");
+  const reviewed = changeReview(repo, base);
+  gateRefusal(
+    gate(repo, "gate-round", "--audit", fourth.runDir, "--change", reviewed.runDir),
+    "round-budget-exhausted",
+  );
 
   const result = close(repo, "true");
   assert.equal(result.status, 3, JSON.stringify(result.json, null, 2));
@@ -257,6 +273,7 @@ test("an approval needs the user's words, and a credential is kept out of them",
 
 test("a finding becomes VERIFIED only by the reviewer, and then the ticket completes", () => {
   const repo = repoWith();
+  const base = git(repo, "rev-parse", "HEAD");
   round(repo, { audit: audit(repo, () => failing()) });
   const key = "1.AUD-001";
   const owed = () => status(repo).findings.find((f) => f.key === key).awaiting;
@@ -288,7 +305,9 @@ test("a finding becomes VERIFIED only by the reviewer, and then the ticket compl
     assert.deepEqual(request.previousFindings.map((p) => [p.key, p.state, p.fixCommit]), [[key, "FIXED_PENDING_VERIFICATION", fix]]);
     return report({ verifications: verdicts(request, "VERIFIED") });
   });
-  const taken = round(repo, { audit: second });
+  // The new commits are a remediation diff: an audit alone does not review them.
+  gateRefusal(gate(repo, "gate-round", "--audit", second.runDir), "change-review-missing");
+  const taken = round(repo, { audit: second, change: changeReview(repo, base) });
   assert.deepEqual(taken.verified, [key]);
   assert.equal(stateOf(repo, key), "VERIFIED");
 
@@ -479,4 +498,28 @@ test("a ticket closed as not planned is never resolved", () => {
   assert.equal(code, 3);
   assert.deepEqual(json.reasons.map((r) => r.reason), ["ticket-wontfix"]);
   assert.match(read(repo, TICKET), /wontfix/);
+});
+
+test("a deleted ledger does not reset the rounds", () => {
+  const repo = repoWith({ roundBudget: 1 });
+  round(repo, { audit: audit(repo, () => failing()) });
+  rmSync(join(repo, ".scratch/greeting/reviews/01-greet/gate.json"));
+
+  gateRefusal(gate(repo, "gate-status"), "ledger-untrusted");
+  // No new round can even be prepared against a ledger that went missing.
+  gateRefusal(cli(repo, "prepare", "--ticket", TICKET), "ledger-untrusted");
+});
+
+test("a fix that a review already judged cannot be offered again", () => {
+  const repo = repoWith();
+  const base = git(repo, "rev-parse", "HEAD");
+  round(repo, { audit: audit(repo, () => failing()) });
+  accept(repo, "1.AUD-001");
+  const fix = commit(repo, "first try");
+  fixed(repo, "1.AUD-001", fix);
+  const next = audit(repo, (request) => failing({ findings: [], verifications: verdicts(request, "NOT_FIXED") }));
+  round(repo, { audit: next, change: changeReview(repo, base) });
+
+  accept(repo, "1.AUD-001");
+  gateRefusal(gate(repo, "gate-disposition", "--finding", "1.AUD-001", "--as", "fixed", "--commit", fix), "fix-not-after-review");
 });

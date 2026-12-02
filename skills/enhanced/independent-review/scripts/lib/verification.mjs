@@ -2,6 +2,11 @@
 // what it may say. A finding becomes VERIFIED, or is retracted, only by one of
 // these verdicts in a report the CLI accepted: no one else can move it there.
 
+import { STATE } from "./ledger.mjs";
+
+// The results under which a criterion counts as met.
+const MET = ["PASS", "SUPERSEDED"];
+
 /**
  * Every way `report.verifications` breaks the rules of `request.previousFindings`:
  * exactly one verdict per finding asked about, none for any other, and a
@@ -28,17 +33,17 @@ export function verificationErrors(request, report, criterionResult = () => unde
     if (!previous) continue;
     const result = previous.criterionId ? criterionResult(previous.criterionId) : undefined;
     if (verdict === "VERIFIED") {
-      if (previous.state !== "FIXED_PENDING_VERIFICATION") {
+      if (previous.state !== STATE.fixed) {
         errors.push(
           `${key} is ${previous.state}, not recorded as fixed, so it cannot be VERIFIED. ` +
             "A finding is fixed first and verified after.",
         );
       }
-      if (result !== undefined && result !== "PASS" && result !== "SUPERSEDED") {
+      if (result !== undefined && !MET.includes(result)) {
         errors.push(`${key} is VERIFIED, but ${previous.criterionId} is ${result}`);
       }
     }
-    if (verdict === "NOT_FIXED" && (result === "PASS" || result === "SUPERSEDED")) {
+    if (verdict === "NOT_FIXED" && MET.includes(result)) {
       errors.push(`${key} is NOT_FIXED, but ${previous.criterionId} is ${result}`);
     }
   }
