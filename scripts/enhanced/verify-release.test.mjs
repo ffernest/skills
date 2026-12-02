@@ -43,12 +43,14 @@ test("a release the publisher made verifies: annotated tag on dist, one orphan h
 });
 
 /** Hand-adds a version to the remote: dist plus an extra file, a record that claims `version`, a tag. */
-function tamper(remote, version, { annotated = true } = {}) {
+function tamper(remote, version, { annotated = true, omit = [] } = {}) {
   const work = mkdtempSync(join(tmpdir(), "tamper-"));
   temps.push(work);
   git(work, "clone", "-q", "--branch", "dist", remote, ".");
   const record = JSON.parse(git(work, "show", "HEAD:RELEASE.json"));
-  write(work, "RELEASE.json", JSON.stringify({ ...record, version, tag: `enhanced-v${version}` }));
+  const edited = { ...record, version, tag: `enhanced-v${version}` };
+  for (const key of omit) delete edited[key];
+  write(work, "RELEASE.json", JSON.stringify(edited));
   write(work, "extra.txt", "not from the build\n");
   git(work, "add", "-A");
   git(work, "commit", "-q", "-m", `hand-made ${version}`);
@@ -75,4 +77,12 @@ test("a lightweight tag is not a release", () => {
 test("a version that was never published fails", () => {
   const { repo, remote } = published();
   assert.equal(verify(repo, remote, "9.9.9").status, 1);
+});
+
+test("a release record that does not say which hosts were gated is incomplete", () => {
+  const { repo, remote } = published();
+  tamper(remote, "0.4.0", { omit: ["hostsGated"] });
+  const { status, report } = verify(repo, remote, "0.4.0");
+  assert.equal(status, 1);
+  assert.equal(check(report, "release-record").ok, false);
 });

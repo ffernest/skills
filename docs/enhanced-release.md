@@ -17,7 +17,7 @@ How a maintainer takes in a newer upstream and publishes a release of `enhanced-
 
 ## Cut a release
 
-Run on a machine with Claude Code, Codex, Cursor and Antigravity installed and logged in: the gates in `scripts/enhanced/release-gates.json` need all four, and there is no flag to skip one.
+By default a release gates all four hosts, so run it on a machine with Claude Code, Codex, Cursor and Antigravity installed, with Cursor and Antigravity logged in (their live checks read your real login; the Cursor one makes one cheap model call). To release without a host, declare the ones you gate with `--hosts claude,codex,cursor`: the tag notes then list the others under "Not gated in this release" and make no claim about them. There is no flag to skip a single gate.
 
 ```sh
 node scripts/enhanced/publish-release.mjs --version 0.1.0 \

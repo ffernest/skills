@@ -152,7 +152,7 @@ test("a supported host with no gate, or one that cannot report a version, stops 
   });
   const missing = publish(repo, remote, "0.1.0", { gates: noCursor });
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /no gate covers the supported host cursor/);
+  assert.match(missing.stderr, /no gate covers the host cursor/);
 
   const noHost = gatesFile({ hosts: { ...HOSTS, antigravity: "exit 127" } });
   const absent = publish(repo, remote, "0.1.0", { gates: noHost });
@@ -212,4 +212,57 @@ test("a relative --repo and --remote work from any directory", () => {
   );
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(git(remote, "rev-parse", "enhanced-v0.1.0^{commit}"), git(remote, "rev-parse", "dist"));
+});
+
+test("--hosts gates only the hosts a release declares, and the notes and record say which were not gated", () => {
+  const repo = makeRepo(temps);
+  const remote = bareRemote();
+  const gates = gatesFile({
+    gates: [
+      { id: "claude-gate", harness: "claude", command: "true" },
+      { id: "codex-gate", harness: "codex", command: "true" },
+      { id: "cursor-gate", harness: "cursor", command: "true" },
+      // Never runs: antigravity is not declared, so this failing gate must not stop the release.
+      { id: "antigravity-gate", harness: "antigravity", command: "exit 9" },
+    ],
+  });
+  const { status, stderr } = publish(repo, remote, "0.1.0", { gates, extra: ["--hosts", "claude,codex,cursor"] });
+  assert.equal(status, 0, stderr);
+  const release = JSON.parse(git(remote, "show", "dist:RELEASE.json"));
+  assert.deepEqual(release.hostsGated, ["claude", "codex", "cursor"]);
+  assert.deepEqual(release.hostsNotGated, ["antigravity"]);
+  assert.deepEqual(Object.keys(release.hosts), ["claude", "codex", "cursor"]);
+  assert.ok(!release.gates.some((gate) => gate.harness === "antigravity"));
+  const notes = git(remote, "cat-file", "-p", "enhanced-v0.1.0");
+  assert.match(notes, /## Not gated in this release\n\n- antigravity/);
+});
+
+test("a host that is not declared is not required to be installed", () => {
+  const repo = makeRepo(temps);
+  const remote = bareRemote();
+  const gates = gatesFile({ hosts: { ...HOSTS, antigravity: "exit 127" } });
+  const { status, stderr } = publish(repo, remote, "0.1.0", { gates, extra: ["--hosts", "claude,codex,cursor"] });
+  assert.equal(status, 0, stderr);
+});
+
+test("with no --hosts every host in the gate file is gated, and the notes say none were skipped", () => {
+  const repo = makeRepo(temps);
+  const remote = bareRemote();
+  publish(repo, remote, "0.1.0");
+  const release = JSON.parse(git(remote, "show", "dist:RELEASE.json"));
+  assert.deepEqual(release.hostsGated, ["claude", "codex", "cursor", "antigravity"]);
+  assert.deepEqual(release.hostsNotGated, []);
+  assert.match(git(remote, "cat-file", "-p", "enhanced-v0.1.0"), /## Not gated in this release\n\nNone\./);
+});
+
+test("--hosts naming an unknown host, or no host at all, is refused before anything runs", () => {
+  const repo = makeRepo(temps);
+  const remote = bareRemote();
+  const unknown = publish(repo, remote, "0.1.0", { extra: ["--hosts", "claude,emacs"] });
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /unknown host emacs/);
+  const none = publish(repo, remote, "0.1.0", { extra: ["--hosts", ""] });
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /at least one host/);
+  assert.equal(remoteRefs(remote), "");
 });

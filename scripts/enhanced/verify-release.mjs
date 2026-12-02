@@ -94,9 +94,12 @@ const complete =
   release.tag === tag &&
   /^[0-9a-f]{40}$/.test(release.sourceSha ?? "") &&
   /^[0-9a-f]{40}$/.test(release.upstreamBaseline?.sha ?? "") &&
+  Array.isArray(release.hostsGated) &&
+  release.hostsGated.length > 0 &&
+  Array.isArray(release.hostsNotGated) &&
   Object.keys(release.hosts ?? {}).length > 0 &&
   (release.gates ?? []).length > 0;
-record("release-record", complete, complete ? undefined : "RELEASE.json is missing, or lacks the version, tag, source SHA, upstream baseline, hosts or gates");
+record("release-record", complete, complete ? undefined : "RELEASE.json is missing, or lacks the version, tag, source SHA, upstream baseline, gated hosts, hosts or gates");
 const message = git(local, "log", "-1", "--format=%B", commit).out;
 const tagNotes = git(local, "cat-file", "-p", `refs/tags/${tag}`).out;
 record(
@@ -152,9 +155,15 @@ if (values.install && checks.every((entry) => entry.ok)) {
     source = `${server.url}/${basename(remote)}`;
   }
   const exec = promisify(execFile);
+  // Only the hosts the release says it gated: the rest made no claim to check.
+  const gated = (...names) => names.filter((name) => release.hostsGated.includes(name));
   const installers = (ref) => [
-    ["claude-codex", process.execPath, [join(here, "smoke-install.mjs"), "claude", "codex", "--source", source, "--ref", ref]],
-    ["cursor", process.execPath, [join(here, "smoke-native.mjs"), "cursor-published", "--source", source, "--ref", ref]],
+    ...(gated("claude", "codex").length > 0
+      ? [["claude-codex", process.execPath, [join(here, "smoke-install.mjs"), ...gated("claude", "codex"), "--source", source, "--ref", ref]]]
+      : []),
+    ...(gated("cursor").length > 0
+      ? [["cursor", process.execPath, [join(here, "smoke-native.mjs"), "cursor-published", "--source", source, "--ref", ref]]]
+      : []),
   ];
   for (const ref of ["dist", tag]) {
     for (const [name, command, args] of installers(ref)) {

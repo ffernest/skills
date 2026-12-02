@@ -4,13 +4,15 @@
 //   node scripts/enhanced/publish-release.mjs --version X.Y.Z
 //       --upstream-sync <ref> --upstream <ref>
 //       [--source <rev>] [--repo <path>] [--remote <name|url>]
-//       [--gates <file>] [--zip-dir <dir>] [--log-dir <dir>] [--dry-run]
+//       [--hosts claude,codex,...] [--gates <file>] [--zip-dir <dir>] [--log-dir <dir>] [--dry-run]
 //
 // Nothing is published unless, for the source commit (default HEAD):
 //   1. the tag `enhanced-vX.Y.Z` exists nowhere yet (a tag never moves),
 //   2. the upstream merge rehearsal's git checks pass (T29),
-//   3. every supported host has at least one gate, each host's version command
-//      runs, and every gate passes in a fresh clone of that commit.
+//   3. every host the release declares (--hosts, default every host in the gate
+//      file) has at least one gate, its version command runs, and every gate
+//      passes in a fresh clone of that commit. A host left out is not required
+//      to be installed, and the release notes say it was not gated.
 // The bundle built from that clone then becomes ONE new commit on the orphan
 // `dist` branch (a child of the remote's current `dist`, never a rewrite),
 // recording the source SHA, and an annotated tag points at that commit. Both go
@@ -45,6 +47,7 @@ const { values } = parseArgs({
     source: { type: "string", default: "HEAD" },
     repo: { type: "string", default: "." },
     remote: { type: "string", default: "origin" },
+    hosts: { type: "string" },
     gates: { type: "string", default: join(here, "release-gates.json") },
     "zip-dir": { type: "string" },
     "log-dir": { type: "string" },
@@ -116,12 +119,20 @@ const baselineManifest = git(repo, "show", `${baselineSha}:.claude-plugin/plugin
 const baselinePluginVersion = baselineManifest.ok ? JSON.parse(baselineManifest.out).version : "unknown";
 
 // 3. Every supported host needs a gate and a version, before any gate runs.
-const { hosts, gates } = JSON.parse(readFileSync(values.gates, "utf8"));
-for (const host of Object.keys(hosts)) {
-  if (!gates.some((gate) => gate.harness === host)) refuse(`no gate covers the supported host ${host}`);
+const gateFile = JSON.parse(readFileSync(values.gates, "utf8"));
+const knownHosts = gateFile.hosts;
+for (const gate of gateFile.gates) {
+  if (gate.harness !== "all" && !(gate.harness in knownHosts)) refuse(`gate ${gate.id} names the unknown host ${gate.harness}`);
 }
-for (const gate of gates) {
-  if (gate.harness !== "all" && !(gate.harness in hosts)) refuse(`gate ${gate.id} names the unknown host ${gate.harness}`);
+// A release gates the hosts it declares and says which it did not.
+const hostsGated = values.hosts === undefined ? Object.keys(knownHosts) : values.hosts.split(",").map((host) => host.trim()).filter(Boolean);
+if (hostsGated.length === 0) refuse("a release gates at least one host: --hosts names none");
+for (const host of hostsGated) if (!(host in knownHosts)) refuse(`unknown host ${host}; the gate file knows ${Object.keys(knownHosts).join(", ")}`);
+const hostsNotGated = Object.keys(knownHosts).filter((host) => !hostsGated.includes(host));
+const hosts = Object.fromEntries(hostsGated.map((host) => [host, knownHosts[host]]));
+const gates = gateFile.gates.filter((gate) => gate.harness === "all" || hostsGated.includes(gate.harness));
+for (const host of hostsGated) {
+  if (!gates.some((gate) => gate.harness === host)) refuse(`no gate covers the host ${host}`);
 }
 
 const scratch = mkdtempSync(join(tmpdir(), "publish-"));
@@ -186,6 +197,8 @@ const release = {
   tag,
   sourceSha,
   upstreamBaseline: { sha: baselineSha, pluginVersion: baselinePluginVersion },
+  hostsGated,
+  hostsNotGated,
   hosts: hostVersions,
   gates: passed,
   ...(zipDigest ? { zip: { name: zipName, sha256: zipDigest } } : {}),
@@ -197,9 +210,15 @@ const notes = [
   "",
   `Upstream baseline: mattpocock/skills \`${baselineSha}\` (plugin version ${baselinePluginVersion}).`,
   "",
-  "## Hosts the gates ran against",
+  "## Hosts gated",
   "",
   ...Object.entries(hostVersions).map(([host, text]) => `- ${host}: ${text}`),
+  "",
+  "## Not gated in this release",
+  "",
+  ...(hostsNotGated.length === 0
+    ? ["None."]
+    : [...hostsNotGated.map((host) => `- ${host}`), "", "These hosts' installs were not tested for this release, so it makes no claim about them."]),
   "",
   "## Gates passed",
   "",
