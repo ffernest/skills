@@ -1,8 +1,8 @@
 // What `setup-enhanced-workflows` calls: reading the reviewer config, writing it
 // after the reviewer it names has been verified, and verifying it on its own.
 // Nothing here touches any file but the config.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { SHIPPED_ADAPTERS } from "./pinning.mjs";
 import { assertAuthorized, loadAdapter } from "./adapter.mjs";
 import { CONFIG_PATH, configErrors, loadConfig, readConfig } from "./config.mjs";
@@ -16,6 +16,13 @@ function whole(name, text) {
   if (text === undefined) return undefined;
   if (!/^\d+$/.test(text)) throw new UsageError(`--${name} must be a whole number`);
   return Number(text);
+}
+
+/** How long a probe may take, from --probe-timeout-seconds. */
+function probeSeconds(options) {
+  const seconds = whole("probe-timeout-seconds", options["probe-timeout-seconds"]) ?? PROBE_TIMEOUT_SECONDS;
+  if (seconds < 1) throw new UsageError("--probe-timeout-seconds must be at least 1");
+  return seconds;
 }
 
 const isUncommitted = (repo) => uncommittedPaths(repo).includes(CONFIG_PATH);
@@ -66,13 +73,22 @@ function composed(current, options) {
   const external = newMode === "external-cli";
   // What belongs to an external reviewer is kept only while the reviewer stays one.
   const newAdapter = adapter ?? (external ? before.adapter : undefined);
-  const newTimeout = whole("timeout-seconds", timeout) ?? (external ? before.timeoutSeconds : undefined);
+  // A time limit was chosen for one adapter's program, so it stays only with that adapter.
+  const sameAdapter = external && newAdapter === before.adapter;
+  const newTimeout = whole("timeout-seconds", timeout) ?? (sameAdapter ? before.timeoutSeconds : undefined);
   if (authorize && !external) throw new UsageError("--authorize is for an external-cli reviewer");
 
   const authorized = [...(current?.authorizedAdapters ?? []), ...(authorize ? [newAdapter] : [])]
     .filter((id) => id !== undefined && !revoke.includes(id));
-  const qualityGates = options["quality-gate"]?.length > 0 ? options["quality-gate"] : current?.qualityGates;
-  const roundBudget = whole("round-budget", rounds) ?? current?.roundBudget;
+  const gates = options["quality-gate"] ?? [];
+  if (options["no-quality-gates"] && gates.length > 0) {
+    throw new UsageError("--no-quality-gates and --quality-gate contradict each other");
+  }
+  if (options["default-round-budget"] && rounds !== undefined) {
+    throw new UsageError("--default-round-budget and --round-budget contradict each other");
+  }
+  const qualityGates = options["no-quality-gates"] ? [] : gates.length > 0 ? gates : current?.qualityGates;
+  const roundBudget = options["default-round-budget"] ? undefined : (whole("round-budget", rounds) ?? current?.roundBudget);
   return {
     version: 1,
     ...(authorized.length > 0 && { authorizedAdapters: [...new Set(authorized)] }),
@@ -104,8 +120,7 @@ export async function configWrite(options) {
       existing,
     );
   }
-  const probeSeconds = whole("probe-timeout-seconds", options["probe-timeout-seconds"]) ?? PROBE_TIMEOUT_SECONDS;
-  if (probeSeconds < 1) throw new UsageError("--probe-timeout-seconds must be at least 1");
+  const seconds = probeSeconds(options);
 
   const next = composed(existing.length > 0 ? null : current, options);
   const errors = configErrors(next);
@@ -118,7 +133,7 @@ export async function configWrite(options) {
     const { adapter, model } = next.reviewer;
     // Consent comes before anything is run: the probe is a request to the provider too.
     assertAuthorized(next, adapter);
-    check = await checkReviewer({ adaptersDir, adapterId: adapter, model, timeoutSeconds: probeSeconds });
+    check = await checkReviewer({ adaptersDir, adapterId: adapter, model, timeoutSeconds: seconds });
   }
 
   const text = `${JSON.stringify(next, null, 2)}\n`;
@@ -152,6 +167,6 @@ export async function reviewerCheck(options) {
     };
   }
   assertAuthorized(config, adapter);
-  const timeoutSeconds = whole("probe-timeout-seconds", options["probe-timeout-seconds"]) ?? PROBE_TIMEOUT_SECONDS;
+  const timeoutSeconds = probeSeconds(options);
   return { mode, checked: true, check: await checkReviewer({ adaptersDir, adapterId: adapter, model, timeoutSeconds }) };
 }

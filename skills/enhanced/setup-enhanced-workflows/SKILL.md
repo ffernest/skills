@@ -62,7 +62,7 @@ config-write --mode external-cli --adapter <id> --model <full model ID> --author
 
 Pass `--authorize` only on the user's yes to question C. It asks the reviewer's program a one-word question with no tools, in an empty directory, so no code is sent. The verification ran if `check` is in the output: say what it proves. `claude-p` has `modelEvidence` `host-verified` and a `servedModel`, and `codex-exec` has `requested-unverified`.
 
-On a **re-run**, pass only what the user changed (`--mode` and `--model` may be left out once a config exists). Everything else stays as it was, and the reviewer is verified again. `--quality-gate` replaces the whole list, so pass every gate that should remain. `--revoke <adapter>` withdraws a consent, which the user can ask for at any time. To check the reviewer without changing anything, run `reviewer-check`.
+On a **re-run**, pass only what the user changed (`--mode` and `--model` may be left out once a config exists). Everything else stays as it was, and the reviewer is verified again. `--quality-gate` replaces the whole list, so pass every gate that should remain, and `--no-quality-gates` clears it. `--default-round-budget` returns the round budget to its default. `--revoke <adapter>` withdraws a consent, which the user can ask for at any time. To check the reviewer without changing anything, run `reviewer-check`.
 
 When the helper is BLOCKED, the config is as it was. Tell the user the cause and what they can do:
 

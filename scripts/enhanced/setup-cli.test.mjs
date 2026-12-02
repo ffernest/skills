@@ -352,3 +352,29 @@ test("a repository without the docs/agents folder gets it", () => {
   ok(repo, "config-write", "--mode", "internal", "--model", "opus");
   assert.equal(JSON.parse(read(repo, CONFIG)).reviewer.model, "opus");
 });
+
+test("a rerun can clear the quality gates and return the round budget to its default", () => {
+  const repo = fixtureRepo({
+    config: { version: 1, roundBudget: 5, qualityGates: ["npm test"], reviewer: { mode: "internal", model: "opus" } },
+  });
+  ok(repo, "config-write", "--no-quality-gates", "--default-round-budget");
+  assert.equal(read(repo, CONFIG), file({ version: 1, qualityGates: [], reviewer: { mode: "internal", model: "opus" } }));
+  assert.equal(cli(repo, "config-write", "--no-quality-gates", "--quality-gate", "npm test").status, 2);
+});
+
+test("a time limit chosen for one adapter does not follow the reviewer to another", () => {
+  const repo = fixtureRepo({
+    config: claudeConfig({ timeoutSeconds: 900 }),
+  });
+  const codex = fakeCodex({ message: null });
+  const args = ["config-write", "--adapter", "codex-exec", "--model", "gpt-6-luna", "--authorize"];
+  const { status, json } = cliWith(codex.env, repo, ...args);
+  assert.equal(status, 0, JSON.stringify(json, null, 2));
+  assert.deepEqual(json.config.reviewer, { mode: "external-cli", adapter: "codex-exec", model: "gpt-6-luna" });
+});
+
+test("codex: a failure that merely mentions a model is not called a model refusal", () => {
+  const codex = fakeCodex({ exit: 1, stderr: "ERROR: stream error: connection reset while streaming the model response\n" });
+  const args = ["config-write", "--mode", "external-cli", "--adapter", "codex-exec", "--model", "gpt-6-luna", "--authorize"];
+  blocked(cliWith(codex.env, fixtureRepo({ config: null }), ...args), "reviewer-failed");
+});

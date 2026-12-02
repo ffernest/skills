@@ -225,11 +225,13 @@
 //       setup can verify each. An invalid config is shown, not refused.
 //   config-write [--mode internal|external-cli] [--model <id>] [--adapter <id>]
 //                [--timeout-seconds <n>] [--round-budget <n>]
-//                [--quality-gate <command>]... [--authorize] [--revoke <id>]...
+//                [--quality-gate <command>]... [--no-quality-gates]
+//                [--default-round-budget] [--authorize] [--revoke <id>]...
 //                [--replace-invalid] [--probe-timeout-seconds <n>]
 //       Writes docs/agents/review-config.json in place, changing only what was
-//       asked: a rerun keeps every other setting, and the same answers rewrite the
-//       same bytes (`changed` false). --mode and --model may be left out once a
+//       asked: a rerun keeps every other setting (--no-quality-gates and
+//       --default-round-budget clear those two), and the same answers rewrite the
+//       same bytes (`changed` false). A time limit stays only with its adapter. --mode and --model may be left out once a
 //       valid config exists. The config must validate against its schema, and an
 //       external-cli reviewer must be in authorizedAdapters (--authorize adds the
 //       adapter: the user's consent, so only a user-invoked skill passes it) and
@@ -339,7 +341,7 @@ const COMMANDS = {
       "probe-timeout-seconds",
       "adapters-dir",
     ],
-    switches: ["authorize", "replace-invalid"],
+    switches: ["authorize", "replace-invalid", "no-quality-gates", "default-round-budget"],
     repeatable: ["quality-gate", "revoke"],
   },
   "reviewer-check": { handler: reviewerCheck, required: [], optional: ["probe-timeout-seconds", "adapters-dir"] },

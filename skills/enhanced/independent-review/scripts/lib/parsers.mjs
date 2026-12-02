@@ -102,8 +102,9 @@ function claudeProbe({ stdout, status }, requestedModel) {
 /** A host that reports nothing but an exit status: it ran, or it did not. */
 function exitStatusProbe({ stderr, status }) {
   if (status === 0) return { servedModel: null, modelEvidence: "requested-unverified" };
-  // The refusal's wording is read for its kind, never repeated.
-  if (/model/i.test(stderr)) {
+  // The refusal's wording is read for its kind, never repeated. A failure that only
+  // mentions a model (a dropped connection while streaming one) is not a refusal of it.
+  if (/\bmodel\b[^\n]*\b(not supported|not found|does not exist|unavailable|not available)\b/i.test(stderr)) {
     throw probeRefusal("model-unavailable", "The reviewer's host refuses this model.");
   }
   throw probeRefusal("reviewer-failed", "The reviewer could not answer a one-word question.", `exit status ${status}`);
