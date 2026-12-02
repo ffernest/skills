@@ -1,7 +1,7 @@
 // The external reviewer adapters. An adapter is data, in <id>.json: an argument
 // template and the name of the parser (parsers.mjs) that finds the report in its
 // standard output. Every way it can fail to give one is a Blocked refusal.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Blocked } from "./outcome.mjs";
@@ -86,6 +86,31 @@ function inlineSchema(path) {
   return JSON.stringify(schema);
 }
 
+/**
+ * The same schema for a host whose structured output wants every property
+ * required (codex, through the OpenAI API). An optional property becomes a
+ * required one, so the reviewer states it, as an empty list where it has nothing.
+ * A bare const or enum gets the type of its (first) value, which that host also wants.
+ */
+const jsonType = (value) => (Number.isInteger(value) ? "integer" : typeof value);
+
+function strictify(schema) {
+  if (Array.isArray(schema)) return schema.map(strictify);
+  if (typeof schema !== "object" || schema === null) return schema;
+  const strict = Object.fromEntries(Object.entries(schema).map(([key, value]) => [key, strictify(value)]));
+  if (strict.properties) strict.required = Object.keys(strict.properties);
+  const values = "const" in strict ? [strict.const] : (strict.enum ?? []);
+  if (!strict.type && values.length > 0) strict.type = jsonType(values[0]);
+  return strict;
+}
+
+/** Writes the report schema in that form to `target` and gives its path. */
+function strictSchemaFile(path, target) {
+  const { $schema, ...schema } = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(target, JSON.stringify(strictify(schema)));
+  return target;
+}
+
 // What each {placeholder} of an argv stands for. Only those used are evaluated.
 const PLACEHOLDERS = {
   model: ({ request }) => request.reviewer.requestedModel,
@@ -95,6 +120,7 @@ const PLACEHOLDERS = {
   instructions,
   schema: ({ request }) => request.reportSchemaPath,
   schemaJson: ({ request }) => inlineSchema(request.reportSchemaPath),
+  schemaStrict: ({ request, files }) => strictSchemaFile(request.reportSchemaPath, files.strictSchema),
 };
 const PLACEHOLDER = new RegExp(`\\{(${Object.keys(PLACEHOLDERS).join("|")})\\}`, "g");
 

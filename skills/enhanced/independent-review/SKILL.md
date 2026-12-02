@@ -32,7 +32,11 @@ The user keeps it at `docs/agents/review-config.json`, committed, since an uncom
 - `authorizedAdapters` is the user's consent to send the code through the adapters it lists. An adapter enters that list only when the user says so.
 - `timeoutSeconds`, optional in `reviewer`, limits each attempt (1 to 86400, default 600).
 
-The shipped adapter is `claude-p`. It needs `claude` on the `PATH` and logged in, and a full model ID such as `claude-sonnet-5-5`: an alias such as `sonnet` is refused. Its reviewer has `Read`, `Grep`, `Glob` and a shell in its snapshot, so it chooses and runs the checks a criterion needs. It has no `Edit`, `Write`, `NotebookEdit` or `Agent`. Tell the user what the shell costs when they choose a reviewer: it can write outside the snapshot, reach the network and read files outside it, and the CLI sees none of that. The CLI rejects a report only when the repository or the snapshot's tracked or non-ignored files changed. A test outcome in a report is the reviewer's own claim, which the CLI did not observe.
+There are two shipped adapters.
+
+`claude-p` needs `claude` on the `PATH` and logged in, and a full model ID such as `claude-sonnet-5-5`: an alias such as `sonnet` is refused. Its reviewer has `Read`, `Grep`, `Glob` and a shell in its snapshot, so it chooses and runs the checks a criterion needs. It has no `Edit`, `Write`, `NotebookEdit` or `Agent`. Tell the user what the shell costs when they choose a reviewer: it can write outside the snapshot, reach the network and read files outside it, and the CLI sees none of that. The CLI rejects a report only when the repository or the snapshot's tracked or non-ignored files changed. A test outcome in a report is the reviewer's own claim, which the CLI did not observe.
+
+`codex-exec` is the route to a reviewer that is not a Claude model. It needs `codex` on the `PATH` and logged in, and takes whatever model ID `codex exec` does (such as `gpt-6-luna`). It runs read-only and ephemeral, so its commands cannot write or reach the network, and a criterion that needs either comes back `UNVERIFIED`. The CLI still rejects a report when the repository or the snapshot changed. Its model is only ever `requested-unverified`: the host reports none, and a live run's reviewer self-reported a different model than the one requested. Say so whenever you name the model.
 
 When the config is missing, show the user both shapes and let them choose the mode and model, and for `external-cli` whether to authorise the adapter.
 
