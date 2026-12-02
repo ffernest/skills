@@ -4,7 +4,7 @@
 
 Releases live on two refs of `ffernest/skills`: the `dist` branch moves with each release, and the tag `enhanced-vX.Y.Z` never moves. Use `dist` to follow releases and a tag to stay put. Both are built from a tested commit by [`publish-release.mjs`](./enhanced-release.md).
 
-> **Not yet tested against github.com.** The commands below were run against a local copy of the published layout (Claude Code 2.1.334, codex-cli 0.172.0, skills@1.10.0), not against the real `ffernest/skills`. Until the first release is published and verified, treat them as the intended routes. See [the compatibility matrix](./enhanced-compatibility-matrix.md).
+> **Verified against github.com on 2026-12-02** for release `enhanced-v0.1.0`: Claude Code 2.1.334, codex-cli 0.172.0 and skills@1.10.0 installed all 38 skills from both the `dist` branch and the tag. Antigravity's route is the checkout-and-install below, which was tested from a local checkout, and Cursor's App (as opposed to its CLI) was not. See [the compatibility matrix](./enhanced-compatibility-matrix.md).
 
 ## The quick way: install for every agent you have
 

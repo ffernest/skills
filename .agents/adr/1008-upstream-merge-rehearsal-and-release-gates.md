@@ -20,7 +20,7 @@ Ticket 18 of the enhanced workflows makes pulling upstream and cutting a release
 
 ## Consequences
 
-- Nothing on GitHub exists yet. The scripts were exercised end to end against a local bare repository served over localhost HTTP (publish, verify, install from `dist` and from the tag in all three hosts), not against `github.com/ffernest/skills`. The first real publish is the user's call, and the matrix's published-route cells stay **not tested** until it is done and verified.
+- `enhanced-v0.1.0` was published to `github.com/ffernest/skills` on 2026-12-02 from `4a29971` (the `dist` commit is `def3d9f`), and `verify-release.mjs --install` passed against the real remote: the tag and `dist` checks, a rebuild from the source SHA, and the installs from `dist` and the tag in Claude Code, Codex and Cursor. Before that the scripts were exercised against a local bare repository served over localhost HTTP. The tag notes carry the matrix as it stood at the source commit, so they still say the published route was not tested: a published tag never changes.
 - The shipped gates run the Antigravity and Cursor live checks, so a release that gates those two needs them logged in. The Cursor check makes one cheap model call. Leaving a host out of `--hosts` drops its gates.
 - The rehearsal's default gates repeat what the bundle job already runs. They are kept in one job so that a red merge rehearsal is one failing check with all the context.
 - `publish-release.mjs` does not require the source commit to be on `main`. The release decision, and the pull request into `main`, stay the user's.
