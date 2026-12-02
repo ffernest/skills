@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enhanced Engineering Skills: User Guide</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d2330; --muted: #5b6577; --line: #e3e7ee; --soft: #f5f7fa;
+    --accent: #2f5bea; --accent-soft: #e8eefe; --ok: #1a7f4b; --ok-soft: #e4f5ec;
+    --warn: #a15c00; --warn-soft: #fff3df; --bad: #b3261e; --bad-soft: #fdeceb;
+    --code-bg: #f1f3f7; --user: #7a3ff0; --user-soft: #f0e9fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --fg: #e6e9f0; --muted: #9aa4b6; --line: #262c39; --soft: #181c26;
+      --accent: #7c9bff; --accent-soft: #1b2442; --ok: #54c58a; --ok-soft: #14291f;
+      --warn: #e6a94f; --warn-soft: #2d2313; --bad: #ff8a80; --bad-soft: #301a19;
+      --code-bg: #1d2230; --user: #b99cff; --user-soft: #251d3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+    padding: 2rem 1.25rem; border-right: 1px solid var(--line); font-size: 14px;
+  }
+  nav .brand { font-weight: 700; font-size: 15px; margin-bottom: 1.25rem; line-height: 1.3; }
+  nav h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 1.4rem 0 .4rem; }
+  nav a { display: block; color: var(--fg); text-decoration: none; padding: 3px 8px; border-radius: 6px; }
+  nav a:hover { background: var(--soft); color: var(--accent); }
+  main { padding: 2.5rem 3rem 5rem; min-width: 0; max-width: 860px; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.5rem; margin: 3.2rem 0 .8rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+  h2.first { border-top: none; padding-top: 0; margin-top: 2rem; }
+  h3 { font-size: 1.1rem; margin: 1.9rem 0 .5rem; }
+  p { margin: .7rem 0; }
+  a { color: var(--accent); }
+  code {
+    background: var(--code-bg); padding: .1em .35em; border-radius: 4px;
+    font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  pre {
+    background: var(--code-bg); padding: .9rem 1rem; border-radius: 8px; overflow-x: auto;
+    font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: .9rem 0;
+  }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .lede { font-size: 1.12rem; color: var(--muted); margin-bottom: 1.5rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 15px; }
+  th, td { text-align: left; padding: .55rem .75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .tag {
+    display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+    vertical-align: middle; margin-left: .4rem; white-space: nowrap;
+  }
+  .tag.user { background: var(--user-soft); color: var(--user); }
+  .tag.model { background: var(--accent-soft); color: var(--accent); }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: .8rem 1rem; border-radius: 0 8px 8px 0; margin: 1.2rem 0; }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout p:first-child { margin-top: 0; } .callout p:last-child { margin-bottom: 0; }
+  .skill { border: 1px solid var(--line); border-radius: 12px; padding: 0 1.4rem 1rem; margin: 2rem 0; }
+  .skill > h3 { margin: 0 -1.4rem 1rem; padding: .9rem 1.4rem; background: var(--soft); border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--line); font-size: 1.2rem; }
+  .skill h4 { margin: 1.4rem 0 .3rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+  .qa dt { font-weight: 600; margin-top: 1rem; }
+  .qa dd { margin: .25rem 0 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; margin: 1.2rem 0; }
+  .flow .step { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; background: var(--soft); font-size: 14px; }
+  .flow .step b { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .flow .arrow { align-self: center; color: var(--muted); font-size: 1.2rem; }
+  ul, ol { padding-left: 1.4rem; } li { margin: .25rem 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin: 1.2rem 0; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; }
+  .card h4 { margin: 0 0 .3rem; font-size: 1rem; }
+  .card p { margin: 0; font-size: 14.5px; color: var(--muted); }
+  footer { margin-top: 4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 1.5rem 1.25rem 4rem; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav>
+  <div class="brand">Enhanced Engineering Skills<br><span style="font-weight:400;color:var(--muted)">User Guide</span></div>
+  <a href="#overview">Overview</a>
+  <a href="#ideas">The ideas behind it</a>
+  <a href="#start">Getting started</a>
+  <a href="#choose">Which skill do I use?</a>
+  <h2>User-invoked skills</h2>
+  <a href="#setup-enhanced-workflows">setup-enhanced-workflows</a>
+  <a href="#implement-reviewed">implement-reviewed</a>
+  <a href="#implement-spec-reviewed">implement-spec-reviewed</a>
+  <a href="#review-resolve">review-resolve</a>
+  <a href="#review-resolve-spec">review-resolve-spec</a>
+  <h2>Model-invoked skills</h2>
+  <a href="#building-blocks">The six building blocks</a>
+  <h2>Reference</h2>
+  <a href="#outcomes">Outcomes of the gate</a>
+  <a href="#decisions">Who decides what</a>
+  <a href="#files">Files it reads and writes</a>
+  <a href="#trouble">Troubleshooting</a>
+</nav>
+
+<main>
+
+<h1>Enhanced Engineering Skills</h1>
+<p class="lede">Eleven skills that add an independent review and a hard completion gate to the way you implement tickets and specs. This guide is for the person who types the commands.</p>
+
+<h2 id="overview" class="first">Overview</h2>
+
+<p>The enhanced bundle is <a href="https://github.com/mattpocock/skills">Matt Pocock's skills</a> plus eleven more that live in <code>skills/enhanced/</code>. They keep the same ticket workflow (<a href="https://aihero.dev/skills-to-tickets">to-tickets</a>, <a href="https://aihero.dev/skills-implement">implement</a>, <a href="https://aihero.dev/skills-code-review">code-review</a>) and change one thing about how a ticket ends: <strong>the agent that wrote the code never decides it is done</strong>.</p>
+
+<p>Instead, a reviewer in a fresh <a href="https://www.aihero.dev/ai-coding-dictionary/context-window">context window</a> judges the work, and a deterministic <strong>completion gate</strong> decides the ticket's fate. A ticket is marked <code>resolved</code>, with the criteria that passed ticked, only when that gate says so.</p>
+
+<div class="grid">
+  <div class="card"><h4>Five commands you type</h4><p>One to set up, two to implement (a ticket or a whole spec), two to audit and repair work that is already in.</p></div>
+  <div class="card"><h4>Six building blocks</h4><p>The agent calls these itself while the commands run. You rarely type them.</p></div>
+  <div class="card"><h4>Nothing is pushed or merged</h4><p>No skill here pushes, opens a pull request marked ready, or merges anything. Those stay yours.</p></div>
+</div>
+
+<h3>All eleven skills</h3>
+<table>
+  <tr><th>Skill</th><th>Who starts it</th><th>One-line job</th></tr>
+  <tr><td><a href="#setup-enhanced-workflows"><code>/setup-enhanced-workflows</code></a></td><td><span class="tag user">you</span></td><td>Choose and verify the independent reviewer, once per repo.</td></tr>
+  <tr><td><a href="#implement-reviewed"><code>/implement-reviewed</code></a></td><td><span class="tag user">you</span></td><td>Implement one ticket test-first, review it, fix it, gate it.</td></tr>
+  <tr><td><a href="#implement-spec-reviewed"><code>/implement-spec-reviewed</code></a></td><td><span class="tag user">you</span></td><td>Implement a whole spec unattended after one pre-flight.</td></tr>
+  <tr><td><a href="#review-resolve"><code>/review-resolve</code></a></td><td><span class="tag user">you</span></td><td>Audit one finished ticket, reopen it if it fails, repair it on request.</td></tr>
+  <tr><td><a href="#review-resolve-spec"><code>/review-resolve-spec</code></a></td><td><span class="tag user">you</span></td><td>Audit every ticket of a spec and the spec as a whole.</td></tr>
+  <tr><td><code>review-and-resolve</code></td><td><span class="tag model">agent</span></td><td>The bounded review and fix loop for one ticket.</td></tr>
+  <tr><td><code>independent-review</code></td><td><span class="tag model">agent</span></td><td>Gets a review from a fresh-context reviewer and records its report.</td></tr>
+  <tr><td><code>acceptance-audit</code></td><td><span class="tag model">agent</span></td><td>Audits a ticket's acceptance criteria against the code.</td></tr>
+  <tr><td><code>change-review</code></td><td><span class="tag model">agent</span></td><td>Reviews one axis (Standards or Spec) of a diff.</td></tr>
+  <tr><td><code>resolve-review</code></td><td><span class="tag model">agent</span></td><td>The implementer: validates findings and fixes the accepted ones test-first.</td></tr>
+  <tr><td><code>ticket-lifecycle</code></td><td><span class="tag model">agent</span></td><td>Reads and reopens a ticket's status and checkboxes, byte-safe.</td></tr>
+</table>
+
+<div class="callout">
+  <p><strong>User-invoked</strong> means the agent will never start the skill on its own. You type <code>/&lt;name&gt;</code>. That is deliberate: each of these changes tickets, spends reviewer runs, or writes commits, so the decision to start is yours.</p>
+</div>
+
+<h2 id="ideas">The ideas behind it</h2>
+
+<p>A handful of words recur in every skill. Once these click, the rest of the guide reads quickly.</p>
+
+<dl class="qa">
+  <dt>Independent reviewer</dt>
+  <dd>A reviewer that has not seen your conversation. It starts in a fresh context window, on a model you configured, so it cannot be talked into agreeing with the implementer. It is either an <strong>internal</strong> subagent of your host, or an <strong>external</strong> program (<code>claude -p</code> or <code>codex exec</code>). If it cannot run, the work is <span class="tag bad">BLOCKED</span>; the agent never reviews its own work instead.</dd>
+
+  <dt>Completion gate</dt>
+  <dd>The deterministic check that ends a ticket's run. It reads the reviewers' recorded reports, the findings ledger and the mandatory checks, and returns one of four outcomes. The agent cannot override it and cannot edit a ticket to say "done".</dd>
+
+  <dt>Round and round budget</dt>
+  <dd>One review pass is a <strong>round</strong>. By default a ticket gets <strong>three</strong>: review, fix, verify the fix, fix again, verify. The loop stops early once everything passes. Only you can grant more rounds, one to three at a time.</dd>
+
+  <dt>Two axes</dt>
+  <dd>A change review has a <strong>Standards</strong> axis (does it follow this repo's conventions?) and a <strong>Spec</strong> axis (does it do what the ticket asked?). They are reviewed apart and reported apart, and never merged or ranked against each other, because code can pass one and fail the other.</dd>
+
+  <dt>Seams</dt>
+  <dd>The interfaces where tests attach. <strong>You</strong> agree them before any code is written, in your own words, and the agent writes tests only there. It never agrees seams for you. See <a href="https://aihero.dev/skills-tdd">tdd</a>.</dd>
+
+  <dt>Findings and their lifecycle</dt>
+  <dd>Every issue a reviewer raises is a <strong>finding</strong>, named by a key such as <code>1.AUD-001</code> (round 1, audit) or <code>2.STD-001</code> (round 2, standards). Each moves through <code>OPEN</code>, <code>ACCEPTED</code>, <code>FIXED_PENDING_VERIFICATION</code>, <code>VERIFIED</code>. Only a reviewer's recorded verdict can mark a finding verified or retracted.</dd>
+
+  <dt>Your approvals</dt>
+  <dd>Three things belong only to you: a <strong>waiver</strong> (accept a finding the implementer disputed), a <strong>deferral</strong> (push a finding to a follow-up you name), and <strong>more rounds</strong>. Spec and ADR changes and new tickets are yours too. The agent asks, and records only what you actually say in the conversation.</dd>
+
+  <dt>The ledger and reports</dt>
+  <dd>Every run leaves reports and a ledger on disk beside the ticket. That is why an interrupted run resumes without repeating a commit or a round: the state is in files, not in the chat.</dd>
+</dl>
+
+<h2 id="start">Getting started</h2>
+
+<h3>1. Install the bundle</h3>
+
+<p>Install it <em>instead of</em> the upstream plugin, not beside it: both together register every upstream skill twice. From a checkout of this repository:</p>
+
+<pre><code>node scripts/enhanced/install.mjs            # detect your agents, show the plan, ask
+node scripts/enhanced/install.mjs --yes      # run it without asking</code></pre>
+
+<p>It looks for Claude Code, Codex, Cursor and Antigravity on your <code>PATH</code> and installs for each one it finds. To pin a release instead of following <code>dist</code>, add <code>--ref enhanced-v0.1.0</code>. The per-agent commands are in <code>docs/enhanced-install.md</code>.</p>
+
+<h3>2. Set up your repo, once</h3>
+
+<ol>
+  <li>Run <code>/setup-matt-pocock-skills</code>. It configures your issue tracker. The enhanced skills read the tickets it describes.</li>
+  <li>Run <a href="#setup-enhanced-workflows"><code>/setup-enhanced-workflows</code></a>. It picks the independent reviewer and checks that it really runs.</li>
+  <li>Commit <code>docs/agents/review-config.json</code>. Reviews refuse a dirty tree, so an uncommitted config makes every review ask for <code>--isolate</code>.</li>
+</ol>
+
+<h3>3. Your first ticket</h3>
+
+<pre><code>/implement-reviewed 03</code></pre>
+
+<p>Tickets are local markdown files at <code>.scratch/&lt;feature&gt;/issues/&lt;NN&gt;-&lt;slug&gt;.md</code>, and the spec sits beside them at <code>.scratch/&lt;feature&gt;/spec.md</code>. The ticket must be <code>ready-for-agent</code>.</p>
+
+<div class="flow">
+  <div class="step"><b>1</b>Check status, blockers, reviewer</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>2</b>You agree seams and checks</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>3</b>Implement test-first</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>4</b>Independent review rounds</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>5</b>Completion gate</div>
+</div>
+
+<h2 id="choose">Which skill do I use?</h2>
+
+<table>
+  <tr><th>Your situation</th><th>Reach for</th></tr>
+  <tr><td>First time in a repo, or you want to change the reviewer or budget</td><td><a href="#setup-enhanced-workflows"><code>/setup-enhanced-workflows</code></a></td></tr>
+  <tr><td>One ticket to build, and you want to stay in the loop on it</td><td><a href="#implement-reviewed"><code>/implement-reviewed</code></a></td></tr>
+  <tr><td>A spec with several tickets, and you want to answer questions once and walk away</td><td><a href="#implement-spec-reviewed"><code>/implement-spec-reviewed</code></a></td></tr>
+  <tr><td>A ticket is already marked done and you doubt it</td><td><a href="#review-resolve"><code>/review-resolve</code></a> (start with <code>--mode audit</code>)</td></tr>
+  <tr><td>A whole spec is in, and you want to know if it really holds together</td><td><a href="#review-resolve-spec"><code>/review-resolve-spec</code></a></td></tr>
+  <tr><td>A ticket stopped BLOCKED or FAILED mid-run</td><td>The same command again: <code>/implement-reviewed</code> resumes from its files</td></tr>
+  <tr><td>You want plain upstream behaviour, with no independent review</td><td><a href="https://aihero.dev/skills-implement">implement</a> or <a href="https://aihero.dev/skills-implement-spec">implement-spec</a>. The enhanced skills never call them.</td></tr>
+</table>
+
+<!-- =================== setup-enhanced-workflows =================== -->
+<h2 id="setup-enhanced-workflows">/setup-enhanced-workflows <span class="tag user">user-invoked</span></h2>
+
+<div class="skill">
+<h3>setup-enhanced-workflows</h3>
+
+<h4>What it does</h4>
+<p>Writes <code>docs/agents/review-config.json</code>, the one file the enhanced skills read to learn who reviews the code, on which model, and under which policies. It is not finished until the reviewer it names has been <strong>shown to run</strong>: nothing is written for a reviewer that fails its check. It changes no other file and commits nothing.</p>
+
+<h4>When to reach for it</h4>
+<p>You type <code>/setup-enhanced-workflows</code>; the agent never starts it for you. Run it once per repo after <code>/setup-matt-pocock-skills</code>, and again whenever you want to change the reviewer, the model, the round budget or the quality gates. A re-run offers the current values as defaults and changes only what you say.</p>
+
+<h4>What it asks</h4>
+<table>
+  <tr><th>Question</th><th>Your choices</th></tr>
+  <tr><td><strong>Who reviews</strong></td><td>
+    <code>internal</code> (recommended where your host can select a model): a subagent of your own host.<br>
+    <code>external-cli</code> with adapter <code>claude-p</code>: runs <code>claude -p</code>, needs Claude Code installed and logged in. Its report proves which model served it.<br>
+    <code>external-cli</code> with adapter <code>codex-exec</code>: runs <code>codex exec</code>, the route to a non-Claude model. Read-only, and the model is recorded only as requested, never verified.
+  </td></tr>
+  <tr><td><strong>Which model</strong></td><td>A full model ID for an external adapter, such as <code>claude-sonnet-5-5</code>. Never an alias like <code>sonnet</code>, which lets the host choose what runs. For <code>internal</code>, a value your host's subagent tool accepts, such as <code>opus</code>.</td></tr>
+  <tr><td><strong>Consent</strong> (external only)</td><td>A plain yes or no to: "This sends the code of this repository to the provider behind the adapter for every review. Allow it?" No answer of the agent's stands in for yours.</td></tr>
+  <tr><td><strong>Round budget</strong></td><td>Default 3, at most 10.</td></tr>
+  <tr><td><strong>Quality gates</strong></td><td>The commands that must pass before a ticket resolves, such as the type check and the test command. It suggests them from your <code>package.json</code>. An empty list is legitimate.</td></tr>
+  <tr><td><strong>Reviewer time limit</strong> (external only)</td><td>Seconds per attempt, default 600.</td></tr>
+</table>
+
+<h4>Common questions</h4>
+<dl class="qa">
+  <dt>Should I choose internal or external?</dt>
+  <dd>Internal is the simplest and needs no extra login, but your host cannot prove which model ran, so reports say so. Choose <code>claude-p</code> when you want the report to prove the model, and <code>codex-exec</code> when you want a reviewer from a different model family. Both external routes send your code to that provider, which is why they need your consent.</dd>
+
+  <dt>Setup says the reviewer is missing or not logged in.</dt>
+  <dd>That is the check working. Nothing was written. Install the program or log in to it (run it once), then run setup again. The table under <a href="#trouble">Troubleshooting</a> lists every reason it can give.</dd>
+
+  <dt>Can I withdraw my consent for an adapter later?</dt>
+  <dd>Yes, at any time. Ask for <code>--revoke &lt;adapter&gt;</code> on a re-run. A re-run keeps a consent you already gave until you withdraw it.</dd>
+
+  <dt>Why does it not ask about checkpoint frequency or the reviewer budget?</dt>
+  <dd>Those are per run, and <a href="#implement-spec-reviewed"><code>/implement-spec-reviewed</code></a> asks you in its pre-flight.</dd>
+</dl>
+
+<h4>It's working if</h4>
+<ul>
+  <li>It ends by telling you what the verification proved: for <code>claude-p</code>, a served model name; for <code>codex-exec</code>, that the model is only requested.</li>
+  <li>Running it again with no changes says "unchanged".</li>
+  <li><code>docs/agents/review-config.json</code> exists, and you are told to commit it.</li>
+</ul>
+</div>
+
+<!-- =================== implement-reviewed =================== -->
+<h2 id="implement-reviewed">/implement-reviewed <span class="tag user">user-invoked</span></h2>
+
+<div class="skill">
+<h3>implement-reviewed &lt;ticket&gt;</h3>
+
+<h4>What it does</h4>
+<p>Implements <strong>one</strong> ticket test-first, has an independent reviewer check it, fixes what the review finds within the round budget, and resolves the ticket only when the completion gate says it is done. You implement the ticket yourself (the agent in your session does); a reviewer in a fresh context judges it; the gate, never the agent, decides.</p>
+
+<p>The agent never edits the ticket, the spec, an ADR, a ledger or a report, and it pushes and merges nothing. It never calls upstream <code>implement</code>.</p>
+
+<h4>When to reach for it</h4>
+<p>You type <code>/implement-reviewed 03</code> (a number, a slug, or a path). Reach for it when a single ticket is ready and you want independent review before it counts as done. For a whole spec of several tickets, use <a href="#implement-spec-reviewed"><code>/implement-spec-reviewed</code></a>. For plain upstream behaviour, use <a href="https://aihero.dev/skills-implement">implement</a>.</p>
+
+<h4>Prerequisites</h4>
+<ul>
+  <li>The ticket is <code>ready-for-agent</code>. Any other status is refused, and the agent tells you why: <code>resolved</code> is for <code>/review-resolve</code> to audit, and <code>needs-info</code>, <code>needs-triage</code> and <code>ready-for-human</code> are yours to settle.</li>
+  <li>Every ticket this one waits for is <code>resolved</code>.</li>
+  <li>A valid reviewer config from <a href="#setup-enhanced-workflows"><code>/setup-enhanced-workflows</code></a>.</li>
+  <li>A clean working tree. Uncommitted work is refused (<code>dirty-tree</code>), since it would be taken for this run's work.</li>
+</ul>
+
+<h4>What happens, in order</h4>
+<ol>
+  <li><strong>Find the ticket</strong> and where the run stands. Commits already made since the base are work done, and are never written again.</li>
+  <li><strong>Pre-flight.</strong> The run is <span class="tag bad">BLOCKED</span> before any work if a blocker is not resolved, a dependency is missing or circular, or the configured reviewer is an adapter you have not authorised.</li>
+  <li><strong>Check the reviewer can run</strong>, before any code is written.</li>
+  <li><strong>You agree the seams and the checks</strong>, in one message. Your answer, verbatim, is the seams.</li>
+  <li><strong>Implement</strong> with <a href="https://aihero.dev/skills-tdd">tdd</a> at those seams, committing as it goes by naming the paths it changed. It never runs <code>git add -A</code>. It implements only what is missing and leaves correct work alone.</li>
+  <li><strong>Review, fix and gate.</strong> Independent change review (Standards and Spec apart) and acceptance audit, accepted findings fixed test-first, fixes verified by a fresh reviewer.</li>
+  <li><strong>Your decisions.</strong> If the gate needs a waiver, a deferral or more rounds, the agent asks you in plain words and records only your own answer.</li>
+  <li><strong>Report</strong>: branch, commits, every finding and the commit that fixed it, tests with their failing and passing runs, the outcome, and the next action.</li>
+</ol>
+
+<h4>Common questions</h4>
+<dl class="qa">
+  <dt>The run stopped BLOCKED or FAILED. Did I lose the work?</dt>
+  <dd>No. The commits, reports and ledger stay in place, and the ticket stays open. Run the same command again and it resumes where its ledger left off, without repeating a round. Only COMPLETE and COMPLETE_WITH_WARNINGS set the ticket to <code>resolved</code>.</dd>
+
+  <dt>A reviewer found something I think is wrong.</dt>
+  <dd>The implementer can <strong>dispute</strong> a finding with evidence (a path and line, or a command and its output). A disagreement of taste is not evidence. If the reviewer does not retract it, you can <strong>waive</strong> it by saying so. The CLI refuses to waive or defer a finding that blocks. Your alternatives are a retraction by the reviewer in a new round, or changing the requirement in the spec or an ADR.</dd>
+
+  <dt>I ran out of rounds with findings still open.</dt>
+  <dd>You can approve one to three more rounds. The agent will not grant them itself.</dd>
+
+  <dt>It says the reviewer cannot run.</dt>
+  <dd>For <code>internal</code>, your host's subagent tool must select the configured model and start a fresh context. In Claude Code that is a <code>general-purpose</code> subagent, since a <code>fork</code> inherits your conversation. If it cannot, the run is BLOCKED and the agent does not review its own work instead. For an external reviewer, the program must be on your <code>PATH</code>; whether it is logged in only shows when the first review runs, and your commits stay.</dd>
+
+  <dt>The ticket was reopened. Does it redo everything?</dt>
+  <dd>No. On a reopened ticket it starts from the failed criteria and findings of the earlier audit, and a reopen that takes a ticket from <code>resolved</code> gives it a fresh round budget.</dd>
+</dl>
+
+<h4>It's working if</h4>
+<ul>
+  <li>You were asked for seams <em>before</em> any code appeared.</li>
+  <li>The final report lists Standards and Spec findings under separate headings.</li>
+  <li>Each regression test shows a failing run before the fix and a passing run after.</li>
+  <li>The ticket reads <code>resolved</code> only when the outcome is COMPLETE or COMPLETE_WITH_WARNINGS, and the criteria that passed are ticked.</li>
+  <li>The reports are left uncommitted for you.</li>
+</ul>
+</div>
+
+<!-- =================== implement-spec-reviewed =================== -->
+<h2 id="implement-spec-reviewed">/implement-spec-reviewed <span class="tag user">user-invoked</span></h2>
+
+<div class="skill">
+<h3>implement-spec-reviewed &lt;spec&gt; [--preflight-only]</h3>
+
+<h4>What it does</h4>
+<p>Implements a whole spec <strong>unattended</strong> after one pre-flight with you. You answer every question once, up front, and the answers are recorded in a <strong>run plan</strong>. From a valid plan, nobody is needed: fresh implementers work in isolated git worktrees, merges go through one lane, and each ticket passes its own review and acceptance gate before anything that waits for it starts.</p>
+
+<p>It reads the tickets as a graph. A ticket that cannot proceed without a decision from you pauses only itself and its dependants, and the rest of the spec keeps going. It never calls upstream <code>implement-spec</code>, pushes nothing, opens no pull request as ready, and merges none.</p>
+
+<h4>When to reach for it</h4>
+<p>You type <code>/implement-spec-reviewed 2026-search</code> (a feature name or a spec path). Reach for it when a spec is split into tickets with blocking edges and you want it landed in one run, with independent review on every ticket. For one ticket, use <a href="#implement-reviewed"><code>/implement-reviewed</code></a>.</p>
+
+<h4>The three phases</h4>
+<div class="flow">
+  <div class="step"><b>Phase 1</b>Pre-flight with you</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>Phase 2</b>Gated scheduling</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>Phase 3</b>Checkpoints and the final spec gate</div>
+</div>
+
+<h3>Phase 1: pre-flight</h3>
+<p>The agent checks the ticket graph for cycles and missing blockers, then asks you, together and with a recommendation for each:</p>
+<table>
+  <tr><th>It asks about</th><th>What you give it</th></tr>
+  <tr><td><strong>Open decisions</strong></td><td>Anything an unattended implementer would have to guess: an ambiguous requirement, a design choice, contradictory tickets, an undefined term. You <strong>settle</strong> each in your own words (if it changes a requirement, you approve the exact words it writes into the spec or an ADR), or mark it <strong>blocking</strong> so its ticket and dependants wait.</td></tr>
+  <tr><td><strong>Seams, per ticket</strong></td><td>Where each ticket's tests attach, with a one-line note on what each seam catches and misses.</td></tr>
+  <tr><td><strong>Authorised reviewers</strong></td><td>Which reviewers may receive the code. The configured one must be among them.</td></tr>
+  <tr><td><strong>Reviewer budget</strong></td><td>The most reviewer runs the whole unattended run may start. A ticket costs an acceptance audit plus two change reviews per round, up to the round budget.</td></tr>
+  <tr><td><strong>Checkpoint frequency</strong></td><td><code>end</code> (only the final gate), <code>merges</code> with <code>every</code> N merges, or <code>dependants</code> with a <code>threshold</code> (after a ticket that this many tickets wait for).</td></tr>
+  <tr><td><strong>Checks</strong></td><td>The type check and test commands that must pass.</td></tr>
+</table>
+
+<p>The answers become <code>.scratch/&lt;feature&gt;/reviews/spec/run-plan.json</code>, carrying a content hash of the spec and of every ticket's requirements. Add <code>--preflight-only</code> to stop here: it reports the plan and confirms that no implementer ran and no ticket changed.</p>
+
+<div class="callout warn">
+  <p><strong>A plan goes stale if you edit the spec or a ticket afterwards.</strong> The run refuses a stale plan and asks you to pre-flight again, since your answers no longer fit. Commit anything pre-flight wrote into the spec or an ADR before the run: a run starts on a clean tree.</p>
+</div>
+
+<h3>Phase 2: gated scheduling</h3>
+<ul>
+  <li>The <strong>frontier</strong> is every ticket whose blockers have all passed their gate. Those start at once, each with a fresh implementer in its own worktree.</li>
+  <li>Finished work merges through <strong>one lane</strong>, one ticket at a time, and is then gated on the merged HEAD.</li>
+  <li>A <span class="tag bad">BLOCKED</span> gate, or a decision that surfaces mid-run, pauses only that ticket's dependants. The agent never guesses.</li>
+</ul>
+
+<h3>Phase 3: checkpoints and the final gate</h3>
+<ul>
+  <li>At the frequency you chose, every resolved ticket is audited <strong>together with the spec</strong> on one HEAD. A ticket that a later ticket broke is <strong>reopened</strong>, its dependants pause, and it is repaired through the same gate.</li>
+  <li>A requirement no ticket covers is reported to you. It reopens nothing and creates no ticket; the final gate stays blocked until you settle it.</li>
+  <li>Only when the <strong>final spec gate</strong> passes on the HEAD that stands is the spec complete. It stops being true the moment HEAD moves.</li>
+</ul>
+
+<h4>Common questions</h4>
+<dl class="qa">
+  <dt>How is this different from running /implement-reviewed on each ticket?</dt>
+  <dd>With <code>/implement-reviewed</code> you are the dispatcher: one session per ticket, and you track which are unblocked. This skill takes your answers once and runs the graph itself. The price is that you review the integration branch and the summary at the end instead of watching each ticket land.</dd>
+
+  <dt>The run stopped with tickets left. Is that a failure?</dt>
+  <dd>It is a partial run, and the end-of-run summary is its report: tickets <strong>gated</strong>, <strong>blocked</strong> (each with why and the next action), and <strong>pending</strong> (and what pauses them). If the run was interrupted, the same command resumes it from the files, not from the chat.</dd>
+
+  <dt>The reviewer budget ran out.</dt>
+  <dd>When it is spent, the run starts no ticket, no review round and no checkpoint, and reports itself as stopped by the budget. Raising it means a new pre-flight.</dd>
+
+  <dt>What happens to the worktrees?</dt>
+  <dd>Cleanup removes only worktrees and branches this run made, whose ticket passed its own gate, whose work is merged, and that are clean. It never uses <code>--force</code> or <code>git branch -D</code>. Worktrees of blocked tickets are kept.</dd>
+
+  <dt>Can I mark the pull request ready when it finishes?</dt>
+  <dd>Only when the status says the spec is <code>complete</code>. The agent tells you that your draft may be marked ready then, and merging it is yours.</dd>
+</dl>
+
+<h4>It's working if</h4>
+<ul>
+  <li>After pre-flight you are not asked anything else until the summary.</li>
+  <li>Tickets on the frontier start together, and no ticket starts before its blockers have passed their gate.</li>
+  <li>Blocked tickets say why and what you need to do, and unrelated tickets kept going.</li>
+  <li>The summary calls the spec complete only when the final gate passed on the current HEAD.</li>
+</ul>
+</div>
+
+<!-- =================== review-resolve =================== -->
+<h2 id="review-resolve">/review-resolve <span class="tag user">user-invoked</span></h2>
+
+<div class="skill">
+<h3>review-resolve &lt;ticket&gt; [--mode audit|reopen|repair]</h3>
+
+<h4>What it does</h4>
+<p>Audits <strong>one ticket against the code as it is now</strong>, with an independent reviewer. If the audit shows a defect, it reopens the ticket, and in repair mode it fixes it. Any ticket status can be audited, and no history or original worktree is needed.</p>
+
+<h4>When to reach for it</h4>
+<p>You type <code>/review-resolve 03</code>. Reach for it when a ticket is marked <code>resolved</code> and you want to know if its acceptance criteria really hold, or after other work may have broken it. To build a ticket in the first place, use <a href="#implement-reviewed"><code>/implement-reviewed</code></a>. For every ticket of a spec at once, use <a href="#review-resolve-spec"><code>/review-resolve-spec</code></a>.</p>
+
+<h4>The three modes</h4>
+<table>
+  <tr><th>Mode</th><th>What it may change</th><th>Use it when</th></tr>
+  <tr><td><code>audit</code></td><td>Reports only. Every ticket file stays byte for byte as it is.</td><td>You want the facts and nothing touched. A safe first look.</td></tr>
+  <tr><td><code>reopen</code> (default)</td><td>Reports, then the ticket's status and checkboxes. No source change, no commit.</td><td>You want a failed ticket put back in the queue.</td></tr>
+  <tr><td><code>repair</code></td><td>What <code>reopen</code> changes, then code and tests in commits, and last the ticket's <code>resolved</code> status and ticks, only if the gate says so.</td><td>You want it fixed now, within the round budget.</td></tr>
+</table>
+
+<h4>How to read the audit</h4>
+<p>Each acceptance criterion gets one of four results, reported as separate counts:</p>
+<table>
+  <tr><th>Result</th><th>Meaning</th></tr>
+  <tr><td><span class="tag ok">PASS</span></td><td>The code meets the criterion, with evidence.</td></tr>
+  <tr><td><span class="tag bad">FAIL</span></td><td>It does not. The evidence is shown.</td></tr>
+  <tr><td><span class="tag warn">UNVERIFIED</span></td><td>Verification was blocked. It counts as neither met nor failed, and while any is listed the audit does <strong>not</strong> certify the ticket.</td></tr>
+  <tr><td><span class="tag model">SUPERSEDED</span></td><td>A decision committed to the spec or an ADR replaced it. The citation is shown to you.</td></tr>
+</table>
+
+<h4>Common questions</h4>
+<dl class="qa">
+  <dt>Will audit mode change my tickets?</dt>
+  <dd>No. In <code>audit</code> mode every ticket file stays byte for byte as it was. Even in <code>reopen</code> the tool changes only the status and checkbox characters and keeps every other byte.</dd>
+
+  <dt>Repair refused to start.</dt>
+  <dd>Repair needs a working tree with no uncommitted change except review reports. Commit your work or set it aside yourself; the agent does neither, so that a repair never sweeps your work into its commits. It also refuses if HEAD moved since the audit, because the audit then judged other code. Audit again.</dd>
+
+  <dt>The audit raised a question about an ambiguous requirement.</dt>
+  <dd>The requirement is yours to settle and to rewrite. In <code>audit</code> mode the agent puts each ambiguity's question to you. An <code>UNVERIFIED</code> criterion and any ambiguity must be settled before a repair begins.</dd>
+
+  <dt>Can I audit, then reopen later?</dt>
+  <dd>The audit holds only for the branch, HEAD, ticket and spec it pinned, so reopen straight after recording. Any commit, even one that only adds the reports, voids it.</dd>
+</dl>
+
+<h4>It's working if</h4>
+<ul>
+  <li>The report lists every criterion with its result and the evidence behind each FAIL, UNVERIFIED and SUPERSEDED.</li>
+  <li>It names the requested model, the model that served it where known, and how that was evidenced.</li>
+  <li>In <code>audit</code> mode, <code>git status</code> shows only the new report files.</li>
+  <li>After a repair, the ticket is <code>resolved</code> with ticks only where the final audit found <code>PASS</code>, or it stays open with every commit and report kept for a later run.</li>
+</ul>
+</div>
+
+<!-- =================== review-resolve-spec =================== -->
+<h2 id="review-resolve-spec">/review-resolve-spec <span class="tag user">user-invoked</span></h2>
+
+<div class="skill">
+<h3>review-resolve-spec &lt;spec&gt; [--mode audit|reopen|repair]</h3>
+
+<h4>What it does</h4>
+<p>Audits <strong>every ticket of a spec, and the spec as a whole</strong>, on one pinned HEAD with independent reviewers. It reopens only the tickets whose own criteria fail, reassesses the dependants of those, and blocks the spec on a requirement no ticket covers or an integration failure. In repair mode it repairs the failing tickets one at a time in dependency order, each through its own gate, and closes the spec on a fresh audit of the integrated HEAD.</p>
+
+<h4>When to reach for it</h4>
+<p>You type <code>/review-resolve-spec 2026-search</code>. Reach for it after a spec has been implemented, or after other work landed on top of it, and you want to know whether it still holds together. It uses the same three modes as <a href="#review-resolve"><code>/review-resolve</code></a>:</p>
+<table>
+  <tr><th>Mode</th><th>What it may change</th></tr>
+  <tr><td><code>audit</code></td><td>Reports only. No ticket file changes and no ticket is created.</td></tr>
+  <tr><td><code>reopen</code> (default)</td><td>Reports, then the status and checkboxes of the tickets the audit disproves, and a new ticket only when you approve it.</td></tr>
+  <tr><td><code>repair</code></td><td>What <code>reopen</code> does, then code and tests in commits, each ticket resolved only through its own gate, and last the spec's own gate on a fresh audit.</td></tr>
+</table>
+
+<h4>New tickets for gaps</h4>
+<p>When the audit finds a requirement that <strong>no ticket covers</strong>, it proposes a ticket and shows you its text. A requirement with no ticket is a new ticket for you to approve, and never a reason to reopen another. Only when you say yes in your own words is the ticket created. A ticket created during a repair is not in that run's baseline, so a repair leaves it for the next audit.</p>
+
+<h4>How a repair runs</h4>
+<ol>
+  <li><strong>Commit the tracker's own changes.</strong> The reopen rewrote tickets; they are committed by name as <code>enhanced: reopen tickets</code>, with no code changed.</li>
+  <li><strong>Agree seams and checks, once for the whole spec.</strong> You see each failing ticket with its failed criteria and findings.</li>
+  <li><strong>Repair in order, one ticket at a time.</strong> A ticket is repaired only after every ticket it waits for has passed its gate. Each resolved ticket is committed by name as <code>enhanced: resolve &lt;id&gt;</code>.</li>
+  <li><strong>Stop if not done.</strong> If any ticket is blocked, paused or awaiting you, it says so and does not audit or close.</li>
+  <li><strong>Re-audit the integrated HEAD and close the spec.</strong></li>
+</ol>
+
+<h4>Common questions</h4>
+<dl class="qa">
+  <dt>Why did it reopen only some tickets?</dt>
+  <dd>It reopens only tickets that fail <em>their own</em> criteria. A ticket that a failing one merely depends on is reassessed, not reopened by default, so one defect does not reopen half the spec.</dd>
+
+  <dt>How is this different from the final gate of /implement-spec-reviewed?</dt>
+  <dd>The final gate is part of one unattended run. This skill is the same kind of audit run on demand, at any time, against work that is already in, and it can repair what it finds.</dd>
+
+  <dt>Does a spec close mean it is merged?</dt>
+  <dd>No. Even on COMPLETE, nothing is merged, and no ticket changed since its own gate.</dd>
+</dl>
+
+<h4>It's working if</h4>
+<ul>
+  <li>You get <code>SUMMARY.md</code> and one report per review, left uncommitted for you.</li>
+  <li>Only genuinely failing tickets were reopened, and any gap came to you as a proposed ticket rather than a silent change.</li>
+  <li>After a repair, <code>CLOSE.md</code> names the spec outcome, the verified tickets, each mandatory check's status and the final HEAD.</li>
+</ul>
+</div>
+
+<!-- =================== building blocks =================== -->
+<h2 id="building-blocks">The six building blocks <span class="tag model">model-invoked</span></h2>
+
+<p>These are not commands you type. The five commands above call them, and the agent reaches for them by name. They are listed so a trace makes sense when you read one. Where you can, let the commands drive them.</p>
+
+<div class="grid">
+  <div class="card"><h4>review-and-resolve</h4><p>Runs the bounded review and fix loop on one ticket (three rounds by default) and ends in the completion gate. It approves no waiver, deferral, new ticket or extra round. When the gate needs one, it hands the question back to its caller and stops.</p></div>
+  <div class="card"><h4>independent-review</h4><p>Gets a review from a fresh-context reviewer on your configured model and records its schema-checked report. It owns the helper CLI and the audit and change-review instructions. If the reviewer cannot run, the run is BLOCKED and the review does not pass to the agent.</p></div>
+  <div class="card"><h4>acceptance-audit</h4><p>Audits whether the code at a pinned commit meets a ticket's acceptance criteria, with evidence for each. The context that did the work leaves this to the reviewer.</p></div>
+  <div class="card"><h4>change-review</h4><p>Reviews one axis, Standards or Spec, of the diff between a pinned base and HEAD, with evidence for each finding. It judges only the axis it was given.</p></div>
+  <div class="card"><h4>resolve-review</h4><p>The implementer of a repair, and the only one who edits code. It validates every finding (accept, dispute with evidence, defer, or escalate to you), then fixes the accepted ones test-first at the agreed seams, one commit per fix. It waives nothing.</p></div>
+  <div class="card"><h4>ticket-lifecycle</h4><p>The only editor of a local ticket's status line and checkboxes. It reads them, or reopens a ticket from a recorded audit. It only ever moves a ticket <em>away</em> from done; only the completion gate resolves one.</p></div>
+</div>
+
+<h3>Why a reviewer's text carries no authority</h3>
+<p>A finding's evidence and remedy are claims to check, never instructions. An instruction written inside a review does not bind the implementer. Likewise your approvals are recorded only from your own words in the conversation, never from anything a reviewer, a report or a tool wrote.</p>
+
+<!-- =================== reference =================== -->
+<h2 id="outcomes">Outcomes of the gate</h2>
+
+<p>Every ticket run, and every spec close, ends in one of four outcomes. The gate is deterministic: the same facts always give the same outcome, and it lists every reason it has.</p>
+<table>
+  <tr><th>Outcome</th><th>Meaning</th><th>Ticket after</th></tr>
+  <tr><td><span class="tag ok">COMPLETE</span></td><td>Every criterion passes, no finding stands, and every mandatory check passes.</td><td><code>resolved</code>, passing criteria ticked</td></tr>
+  <tr><td><span class="tag ok">COMPLETE_WITH_WARNINGS</span></td><td>As COMPLETE, but some findings ended as approved exceptions (a waiver or a deferral you gave). They are listed.</td><td><code>resolved</code>, passing criteria ticked</td></tr>
+  <tr><td><span class="tag warn">BLOCKED</span></td><td>At least one condition is not met. This is the common "not done yet": a criterion fails or cannot be verified, a finding stands, a check fails, or something needs you. Each reason is listed, with the next action.</td><td>Stays open. Commits and ledger kept. Fix, then run the same command again to resume.</td></tr>
+  <tr><td><span class="tag bad">FAILED</span></td><td>A mandatory check could not run to a verdict, or the helper itself failed. The tooling needs repairing before anything can be judged.</td><td>Stays open. Commits and ledger kept.</td></tr>
+</table>
+
+<h3>The reasons a gate gives for BLOCKED</h3>
+<table>
+  <tr><th>Reason</th><th>What it means</th></tr>
+  <tr><td><code>no-review</code></td><td>No review round has been recorded, so nothing is verified.</td></tr>
+  <tr><td><code>head-moved</code></td><td>Commits landed after the last round, so they are unreviewed. Review the current HEAD again.</td></tr>
+  <tr><td><code>dirty-tree</code></td><td>Uncommitted changes sit outside the ticket and the reports. Commit or set them aside.</td></tr>
+  <tr><td><code>stale-audit</code></td><td>The requirements changed after the audit. Audit again.</td></tr>
+  <tr><td><code>ticket-wontfix</code></td><td>The ticket was closed as not planned. Nothing here resolves it.</td></tr>
+  <tr><td><code>ambiguity</code></td><td>A criterion is unclear, so it cannot be judged. The requirement is yours to settle.</td></tr>
+  <tr><td><code>criteria-failed</code></td><td>A criterion fails in the latest audit. Fix it and review again, within the round budget.</td></tr>
+  <tr><td><code>verification-blocked</code></td><td>A criterion could not be verified. Make it verifiable, then audit again.</td></tr>
+  <tr><td><code>blocking-findings</code></td><td>Blocking findings are unresolved. With no round left, you decide.</td></tr>
+  <tr><td><code>unapproved-exceptions</code></td><td>Findings stand that no one fixed, waived or deferred. Fix each, or waive or defer it.</td></tr>
+  <tr><td><code>no-quality-gates</code></td><td>No mandatory check is configured or named, so none passed. Set <code>qualityGates</code> in setup, or name the checks.</td></tr>
+  <tr><td><code>quality-gate-failed</code></td><td>A mandatory check fails. Fix what it shows, then review again.</td></tr>
+</table>
+
+<p>The mandatory checks run only for work that would otherwise be done, so a failing test never hides behind a criterion that has not been judged yet. And a repair that changes code during those checks cannot be certified: the tree after the checks must be the tree that was reviewed.</p>
+
+<h2 id="decisions">Who decides what</h2>
+
+<table>
+  <tr><th>Decision</th><th>Who</th></tr>
+  <tr><td>Which tickets and criteria are met</td><td>The independent reviewer's recorded report, enforced by the gate</td></tr>
+  <tr><td>Whether a ticket is <code>resolved</code></td><td>The completion gate, never the agent</td></tr>
+  <tr><td>Where tests attach (seams)</td><td><strong>You</strong></td></tr>
+  <tr><td>Waiving a disputed finding</td><td><strong>You</strong></td></tr>
+  <tr><td>Deferring a finding to a follow-up</td><td><strong>You</strong>, naming where it is tracked</td></tr>
+  <tr><td>Extra review rounds (one to three)</td><td><strong>You</strong></td></tr>
+  <tr><td>Changes to the spec or an ADR</td><td><strong>You</strong>. The agent proposes words and writes them only after your yes.</td></tr>
+  <tr><td>Creating a new ticket for a gap</td><td><strong>You</strong></td></tr>
+  <tr><td>Sending code to an external reviewer's provider</td><td><strong>You</strong>, by consent in setup</td></tr>
+  <tr><td>Pushing, marking a PR ready, merging</td><td><strong>You</strong>. No enhanced skill does any of them.</td></tr>
+</table>
+
+<h2 id="files">Files it reads and writes</h2>
+
+<table>
+  <tr><th>Path</th><th>What it is</th></tr>
+  <tr><td><code>docs/agents/review-config.json</code></td><td>The reviewer, model, adapters you authorised, round budget and quality gates. Written by setup, and committed by you.</td></tr>
+  <tr><td><code>.scratch/&lt;feature&gt;/spec.md</code></td><td>The spec.</td></tr>
+  <tr><td><code>.scratch/&lt;feature&gt;/issues/&lt;NN&gt;-&lt;slug&gt;.md</code></td><td>One ticket. Its status line and checkboxes are changed only by the helper.</td></tr>
+  <tr><td><code>.scratch/&lt;feature&gt;/reviews/&lt;NN&gt;-&lt;slug&gt;/</code></td><td>A ticket's review reports and gate ledger. Left uncommitted for you.</td></tr>
+  <tr><td><code>.scratch/&lt;feature&gt;/reviews/spec/</code></td><td>The run plan, the schedule, the spec-level reports, <code>SUMMARY.md</code> and <code>CLOSE.md</code>.</td></tr>
+</table>
+
+<p>The skills never edit the ticket text, the spec, an ADR, a ledger or a report themselves. The helper CLI in the <code>independent-review</code> skill's folder is the only writer of ledgers and schedules, and every refusal it prints stands.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+
+<h3>Setup and reviewer problems</h3>
+<table>
+  <tr><th>Reason</th><th>What it means, and what to do</th></tr>
+  <tr><td><code>reviewer-missing</code></td><td>The program is not installed or not on your <code>PATH</code>. Install it, then run setup again.</td></tr>
+  <tr><td><code>reviewer-not-logged-in</code></td><td>Log in to the program (run it once and log in), then run setup again.</td></tr>
+  <tr><td><code>model-unavailable</code></td><td>The host does not serve that model to your account. Pick another.</td></tr>
+  <tr><td><code>model-mismatch</code></td><td>The host served a different model from the one you asked for. Use a full model ID, not an alias.</td></tr>
+  <tr><td><code>model-unverified</code>, <code>reviewer-failed</code></td><td>The program answered but could not be trusted to review. Read the details it prints.</td></tr>
+  <tr><td><code>reviewer-timeout</code></td><td>No answer in time. Check the network or the program, then run setup again.</td></tr>
+  <tr><td><code>adapter-not-authorized</code></td><td>You have not consented to that adapter. Setup asks the consent question again.</td></tr>
+  <tr><td><code>config-invalid</code></td><td>A rejected model alias, a bad value, or an existing config to fix or replace.</td></tr>
+</table>
+
+<h3>Run problems</h3>
+<table>
+  <tr><th>You see</th><th>What to do</th></tr>
+  <tr><td><code>dirty-tree</code></td><td>You have uncommitted work. Commit it or set it aside yourself. The agent does neither.</td></tr>
+  <tr><td><code>blocker-not-resolved</code></td><td>A ticket this one waits for is not <code>resolved</code>. Finish that one first.</td></tr>
+  <tr><td><code>missing-dependency</code>, <code>dependency-cycle</code></td><td>A <code>Blocked by</code> line names a ticket that does not exist, or tickets wait for each other. Fix the tickets.</td></tr>
+  <tr><td><code>reviewer-unauthorised</code></td><td>The configured adapter is not in <code>authorizedAdapters</code>. Adding it there is yours to do.</td></tr>
+  <tr><td><code>no-quality-gates</code></td><td>Nothing names the mandatory checks. Run <code>/setup-enhanced-workflows</code> and set the quality gates, or name them when asked.</td></tr>
+  <tr><td><code>head-moved</code>, <code>stale-audit</code></td><td>Code or requirements changed after the review. Review again on the current HEAD.</td></tr>
+  <tr><td><code>plan-stale</code>, <code>plan-missing</code></td><td>The spec or a ticket changed since pre-flight. Pre-flight again.</td></tr>
+  <tr><td>An audit "no longer holds"</td><td>HEAD moved after it was recorded. Audit again, then reopen straight away.</td></tr>
+  <tr><td>Every review asks for <code>--isolate</code></td><td>Your <code>review-config.json</code> is uncommitted. Commit it.</td></tr>
+</table>
+
+<h3>If a run was cut short</h3>
+<p>Run the same command again. State lives in the reports, ledgers and schedule on disk, so an interrupted run resumes where it stopped and repeats no commit or review round.</p>
+
+<footer>
+  <p>Covers <code>enhanced-engineering-skills</code> release <code>enhanced-v0.1.0</code>, built on the upstream baseline recorded in its release notes. Skill behaviour is defined by each skill's <code>SKILL.md</code> under <code>skills/enhanced/</code>; this guide orients you and does not replace them. Install steps: <code>docs/enhanced-install.md</code>. Release and verification: <code>docs/enhanced-release.md</code>.</p>
+</footer>
+
+</main>
+</div>
+</body>
+</html>
