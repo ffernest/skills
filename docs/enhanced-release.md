@@ -36,6 +36,8 @@ It fetches `dist` and the tag, checks the record, the notes and the history, reb
 
 ## Install a release
 
+End users: see [enhanced-install.md](./enhanced-install.md), which also has the detect-and-install helper. The same commands in short:
+
 - Follow releases: the `dist` branch. Pin one: the tag `enhanced-v0.1.0`. Each command below takes the branch or the tag as its ref. The `owner/repo@ref` shorthand was not exercised, so use the URL forms.
 - Claude Code: `claude plugin marketplace add https://github.com/ffernest/skills.git#dist`, then `claude plugin install enhanced-engineering-skills@enhanced-skills`.
 - Codex: `codex plugin marketplace add https://github.com/ffernest/skills.git --ref dist`, then `codex plugin add enhanced-engineering-skills@enhanced-skills`.
