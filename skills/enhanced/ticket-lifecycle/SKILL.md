@@ -15,6 +15,8 @@ The CLI is `scripts/cli.mjs` in the `independent-review` skill's folder; call th
 
 `reopen --run-dir <runDir>` applies the audit recorded for that run, once `record` or `run` has printed `"ok": true` for every review in it. Those records are its only input. The CLI decides what changes, and it only ever moves a ticket away from done, so take what changed from what it prints.
 
+A ticket it takes from `resolved` to `ready-for-agent` also starts a new round budget for the repair that follows: the ledger counts only the rounds taken since, and drops extra rounds approved for the earlier run. Earlier rounds and findings stay on record. A ticket that was open already keeps the rounds it spent.
+
 The audit holds only for the branch, HEAD, ticket and spec it pinned, so reopen straight after recording. Any commit, including one that only adds the reports, voids it.
 
 It prints:
@@ -37,7 +39,7 @@ It checks that HEAD, the spec and every ticket are as the audit pinned them befo
 - `specBlocked` and its `reasons`. An `UNVERIFIED` criterion leaves a ticket as it is and the spec blocked, and so does a blocking gap while every ticket passes.
 - `proposedTickets`: proposals from the spec audit, for the user to approve. They exist only as text until the user approves one.
 
-The tickets are left uncommitted for the user. The refusals below are `reopen`'s too: a `stale-audit` here names every document that moved.
+A ticket taken from `resolved` to `ready-for-agent` starts a new round budget, as in `reopen`. The tickets are left uncommitted for the user. The refusals below are `reopen`'s too: a `stale-audit` here names every document that moved.
 
 ## Refusals
 

@@ -4,7 +4,7 @@
 // it describes. A receipt kept in the git directory notices a hand edit.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { writeAtomically } from "./files.mjs";
+import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 import { jsonText, sha256 } from "./run.mjs";
@@ -125,6 +125,25 @@ export function previousFindings(ledger, { operation, axis }) {
 }
 
 export const roundsAllowed = (ledger) => ledger.roundBudget + ledger.extraRounds;
+
+/** The rounds of the current budget: those taken since the ticket was last reopened. */
+export const roundsSpent = (ledger) => ledger.rounds.length - (ledger.budgetFrom ?? 0);
+
+/**
+ * A ticket reopened from `resolved` starts a new budget. Its earlier rounds and
+ * findings stay on record, but they no longer count against the budget, and an
+ * extension the user approved for the earlier run does not carry over.
+ */
+export function freshBudget(repo, located) {
+  return withLock(lockPath(repo, located), "gate-locked", () => {
+    const ledger = readLedger(repo, located);
+    if (!ledger) return false;
+    ledger.budgetFrom = ledger.rounds.length;
+    ledger.extraRounds = 0;
+    writeLedger(repo, located, ledger);
+    return true;
+  });
+}
 
 export function moveFinding(finding, state, by, detail = "") {
   finding.history.push({ state, at: new Date().toISOString(), by, detail });

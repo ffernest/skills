@@ -28,6 +28,7 @@ import {
   previousFindings,
   readLedger,
   roundsAllowed,
+  roundsSpent,
   writeLedger,
 } from "./ledger.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
@@ -82,7 +83,7 @@ export function awaiting(finding) {
   return finding.state === STATE.open && last.by === "reviewer" ? "disposition" : null;
 }
 
-export const roundsLeft = (ledger) => Math.max(0, roundsAllowed(ledger) - ledger.rounds.length);
+export const roundsLeft = (ledger) => Math.max(0, roundsAllowed(ledger) - roundsSpent(ledger));
 
 /** A review run whose every review is recorded, with each report read back and checked. */
 function recordedRun(repo, runDir, operation, reviewCount) {
@@ -378,11 +379,12 @@ export function gateStatus({ ticket }) {
   const ledger = readLedger(repo, located);
   if (!ledger) {
     const budget = loadConfig(repo).roundBudget ?? DEFAULT_ROUND_BUDGET;
-    return { ticket: located.path, rounds: 0, roundsAllowed: budget, roundsLeft: budget, findings: [], approvals: [], closed: null };
+    return { ticket: located.path, rounds: 0, roundsTotal: 0, roundsAllowed: budget, roundsLeft: budget, findings: [], approvals: [], closed: null };
   }
   return {
     ticket: located.path,
-    rounds: ledger.rounds.length,
+    rounds: roundsSpent(ledger),
+    roundsTotal: ledger.rounds.length,
     roundsAllowed: roundsAllowed(ledger),
     roundsLeft: roundsLeft(ledger),
     lastTargetSha: ledger.rounds.at(-1)?.targetSha ?? null,
@@ -460,7 +462,7 @@ function buildSummary({ ledger, located, outcome, reasons, nextAction, facts, ti
     outcome,
     reasons,
     rounds: {
-      used: ledger.rounds.length,
+      used: roundsSpent(ledger),
       allowed: roundsAllowed(ledger),
       left: roundsLeft(ledger),
       list: ledger.rounds.map((r) => ({

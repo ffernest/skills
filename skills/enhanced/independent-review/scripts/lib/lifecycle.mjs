@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { unverifiedIds } from "./audit-report.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { gitDirectory, pinHead, repositoryRoot } from "./git.mjs";
+import { freshBudget } from "./ledger.mjs";
 import { Blocked } from "./outcome.mjs";
 import { recordedReport } from "./record.mjs";
 import { openReview, openRun, sha256 } from "./run.mjs";
@@ -95,17 +96,22 @@ function requireFresh(repository, request, { specPath }, ticketSource) {
 /**
  * The only way a ticket is written. `change` turns its text into the new text.
  * One ticket write happens at a time in a working tree, and under that lock the
- * pins of every request are checked immediately before the write. Resolves with
- * whether the ticket changed.
+ * pins of every request are checked immediately before the write. `beforeWrite`
+ * runs once the change is known and before the write. Resolves with whether the
+ * ticket changed.
  */
-function changeTicket(repository, requests, ticket, change) {
+function changeTicket(repository, requests, ticket, change, beforeWrite = async () => {}) {
   const lock = join(gitDirectory(repository), "enhanced-tracker.lock");
-  return withLock(lock, "tracker-locked", () => {
+  return withLock(lock, "tracker-locked", async () => {
     const file = join(repository, ticket.path);
     const source = readTicket(file);
     for (const request of requests) requireFresh(repository, request, ticket, source);
     const next = change(source);
-    if (next !== source) writeAtomically(file, next);
+    if (next !== source) {
+      // First, so a refusal leaves the ticket as it was and a rerun does it again.
+      await beforeWrite();
+      writeAtomically(file, next);
+    }
     return next !== source;
   });
 }
@@ -135,6 +141,11 @@ export async function reopen({ "run-dir": runDir }) {
       .map(({ id }) => id);
     applied = { status: { before, after }, unticked, questions };
     return rewriteTicket(source, { status: after, untick: unticked });
+  }, async () => {
+    // Taken out of `resolved` for a defect: the repair that follows has a new budget.
+    if (applied.status.before === STATUS.resolved && applied.status.after === STATUS.readyForAgent) {
+      await freshBudget(repository, ticket);
+    }
   });
   return {
     ticket: ticket.path,

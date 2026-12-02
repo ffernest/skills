@@ -9,6 +9,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { AUDIT_INSTRUCTIONS, SPEC_INSTRUCTIONS } from "./adapter.mjs";
 import { inline, list, unverifiedIds } from "./audit-report.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
+import { freshBudget } from "./ledger.mjs";
 import { gitDirectory, pinHead } from "./git.mjs";
 import { decide, distinct, documentChange } from "./lifecycle.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
@@ -412,12 +413,17 @@ export async function reopenSpec({ "run-dir": runDir }) {
   const open = openSpecRun(runDir);
   const { repository } = open;
   // One lock for every ticket: the pins of all are checked before any is written.
-  const view = await withLock(trackerLock(repository), "tracker-locked", () => {
+  const view = await withLock(trackerLock(repository), "tracker-locked", async () => {
     requireFresh(open);
     const assessed = assess(open);
     for (const { path, source, status, unticked } of assessed.results) {
       const next = rewriteTicket(source, { status: status.after, untick: unticked });
-      if (next !== source) writeAtomically(join(repository, path), next);
+      if (next === source) continue;
+      // First, so a refusal leaves the ticket as it was and a rerun does it again.
+      if (status.before === STATUS.resolved && status.after === STATUS.readyForAgent) {
+        await freshBudget(repository, locateTicket(repository, path, repository));
+      }
+      writeAtomically(join(repository, path), next);
     }
     return assessed;
   });

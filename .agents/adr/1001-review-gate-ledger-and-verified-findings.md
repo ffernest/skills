@@ -18,6 +18,8 @@ Ticket 08 of the enhanced workflows bounds the review and fix loop and gates com
 
 7. **Approvals are recorded in the user's words, and the CLI cannot tell who typed them.** `gate-approve` needs a non-empty `--statement` that is scanned for credentials, and it is the only command that waives, defers or extends. Only a user-invoked skill, `review-resolve`, carries it, and a test fails if a model-invoked skill does. The same holds for the mandatory checks (`--check` is the caller's choice unless the config names them) and for a discarded run, which the CLI cannot see and so does not count as a round. This is a policy and an audit trail, not authentication: a model that ignored its skill could still call the command.
 
+8. **A reopen starts a new round budget.** When `reopen` or `reopen-spec` takes a ticket from `resolved` to `ready-for-agent`, the ledger records `budgetFrom`, the number of rounds already taken, before the ticket is written. Rounds since then are the ones that count against `roundBudget`, and extra rounds the user approved for the earlier run are dropped. Earlier rounds, findings and approvals stay on record, and finding keys keep counting up (`4.AUD-001`), so they stay unique. A ticket that was open already, or that goes to `needs-info`, is no reopen and keeps its rounds, so an interrupted repair cannot be restarted for free. The user chose this on 2026-12-02: without it a ticket repaired once could not be repaired again without an extension. `budgetFrom` is an optional field of the version 1 ledger, so existing ledgers stay valid.
+
 ## Consequences
 
 - Only a gate close resolves a ticket. `reopen` still only moves a ticket away from done.

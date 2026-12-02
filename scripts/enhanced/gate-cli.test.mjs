@@ -498,3 +498,52 @@ test("a fix that a review already judged cannot be offered again", () => {
   accept(repo, "1.AUD-001");
   gateRefusal(gate(repo, "gate-disposition", "--finding", "1.AUD-001", "--as", "fixed", "--commit", fix), "fix-not-after-review");
 });
+
+const RESOLVED_TICKET = OPEN_TICKET.replace("ready-for-agent", "resolved").replace("- [ ]", "- [x]");
+
+test("reopening a resolved ticket starts a new round budget, and approved extra rounds do not carry over", () => {
+  const repo = repoWith({ roundBudget: 1 }, RESOLVED_TICKET);
+  round(repo, { audit: audit(repo) });
+  assert.equal(
+    cli(repo, "gate-approve", "--ticket", TICKET, "--kind", "extension", "--rounds", "2", "--statement", "Two more, please.").status,
+    0,
+  );
+  const spent = status(repo);
+  assert.deepEqual([spent.rounds, spent.roundsAllowed, spent.roundsLeft], [1, 3, 2]);
+
+  const failed = audit(repo, () => failing());
+  const reopened = ok(repo, "reopen", "--run-dir", failed.runDir);
+  assert.deepEqual(reopened.status, { before: "resolved", after: "ready-for-agent" });
+
+  const fresh = status(repo);
+  assert.deepEqual(
+    [fresh.rounds, fresh.roundsTotal, fresh.roundsAllowed, fresh.roundsLeft],
+    [0, 1, 1, 1],
+    "a whole new budget, without the earlier extension",
+  );
+  assert.equal(fresh.approvals.length, 1, "the approval stays on record");
+  // The new budget is spendable, and exactly one round of it. The tracker's change is committed first.
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "add", "--", TICKET);
+  git(repo, "commit", "--quiet", "-m", "reopen");
+  round(repo, { audit: audit(repo, () => failing()), change: changeReview(repo, base) });
+  assert.deepEqual([status(repo).rounds, status(repo).roundsLeft], [1, 0]);
+  const next = audit(repo, (request) => failing({ findings: [], verifications: verdicts(request, "NOT_FIXED") }));
+  const exhausted = cli(repo, "gate-round", "--ticket", TICKET, "--audit", next.runDir);
+  blocked(exhausted, "round-budget-exhausted");
+});
+
+test("a reopen that changes no status keeps the rounds already spent", () => {
+  const repo = repoWith({ roundBudget: 1 }, RESOLVED_TICKET);
+  round(repo, { audit: audit(repo) });
+  const clean = ok(repo, "reopen", "--run-dir", audit(repo).runDir);
+  assert.equal(clean.changed, false);
+  assert.deepEqual([status(repo).rounds, status(repo).roundsLeft], [1, 0]);
+
+  const open = repoWith({ roundBudget: 1 });
+  round(open, { audit: audit(open, () => failing()) });
+  const later = audit(open, (request) => failing({ findings: [], verifications: verdicts(request, "NOT_FIXED") }));
+  const again = ok(open, "reopen", "--run-dir", later.runDir);
+  assert.deepEqual(again.status, { before: "ready-for-agent", after: "ready-for-agent" });
+  assert.deepEqual([status(open).rounds, status(open).roundsLeft], [1, 0], "an open ticket is no reopen");
+});

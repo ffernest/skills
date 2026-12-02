@@ -355,3 +355,17 @@ test("the repair commands refuse a run that is not a spec audit", () => {
   const spec = audited(repo, ALL_PASS);
   blocked(cli(repo, "spec-close", "--run-dir", spec.runDir, "--audit", single.runDir, "--check", "true"), "wrong-operation");
 });
+
+test("reopening tickets in a spec gives each reopened ticket a new round budget, and no other", () => {
+  const budget = JSON.stringify({ version: 1, reviewer: { mode: "internal", model: "reviewer-model-1" }, roundBudget: 1 });
+  const repo = specRepo({ "docs/agents/review-config.json": `${budget}\n` });
+  gate(repo, "01-greet");
+  gate(repo, "02-shout");
+  const left = (id) => ok(repo, "gate-status", "--ticket", path(id)).roundsLeft;
+  assert.deepEqual([left("01-greet"), left("02-shout")], [0, 0]);
+
+  const run = audited(repo, { ...ALL_PASS, "01-greet": [PASS, FAIL] });
+  ok(repo, "reopen-spec", "--run-dir", run.runDir);
+  assert.equal(left("01-greet"), 1, "the reopened ticket");
+  assert.equal(left("02-shout"), 0, "a ticket that was only reassessed keeps its rounds");
+});

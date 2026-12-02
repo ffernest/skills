@@ -9,6 +9,7 @@
     "ticket": { "type": "string", "minLength": 1 },
     "roundBudget": { "type": "integer", "minimum": 1, "maximum": 10 },
     "extraRounds": { "type": "integer", "minimum": 0 },
+    "budgetFrom": { "type": "integer", "minimum": 0 },
     "rounds": {
       "type": "array",
       "items": {

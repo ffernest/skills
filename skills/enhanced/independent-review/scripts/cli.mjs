@@ -109,7 +109,9 @@
 //       (--rounds 1..3). Nothing blocking is waived or deferred. Only a
 //       user-invoked skill asks for it.
 //   gate-status --ticket <path>
-//       The rounds spent and left, every finding's state and the approvals.
+//       The rounds spent in the current budget (`rounds`) and left, the rounds
+//       ever taken (`roundsTotal`), every finding's state and the approvals. A
+//       reopen from resolved starts a new budget.
 //   gate-close --ticket <path> [--check <command>]...
 //       Runs the mandatory checks (config qualityGates plus each --check) once
 //       nothing else blocks, then decides the outcome: COMPLETE,
