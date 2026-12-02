@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks the bundle's Antigravity and Cursor routes, one target at a time.
 //
-//   node scripts/enhanced/smoke-native.mjs [target...]
+//   node scripts/enhanced/smoke-native.mjs [target...] [--source <git url> --ref <ref>]
 //
 // antigravity            validation of the directory and the release zip, then a
 //                        native install, upgrade and rollback in a throwaway home.
@@ -13,6 +13,11 @@
 //                        home (read, never written); no model call.
 // cursor-plugin          `cursor-agent --plugin-dir`. Needs a logged-in
 //                        `cursor-agent` and its real home; one cheap model call.
+//
+// cursor-published       the skills.sh route from a published git ref, into a
+//                        disposable workspace (design T23, fresh install). Needs
+//                        --source (an http or https git URL) and --ref, and
+//                        network for npx; no login.
 //
 // The default is the two targets that need no login. The last two are the live
 // checks (design seam 3) and run on a person's machine.
@@ -33,7 +38,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { parse } from "yaml";
 
 const PLUGIN = "enhanced-engineering-skills";
@@ -45,7 +50,10 @@ const DROPPED = "wait-what";
 const MARKER = "upgrade-marker";
 const CURSOR_MODEL = process.env.CURSOR_MODEL ?? "gpt-5.3-codex-low";
 
-const targets = process.argv.slice(2);
+const { values: options, positionals: targets } = parseArgs({
+  options: { source: { type: "string" }, ref: { type: "string" } },
+  allowPositionals: true,
+});
 if (targets.length === 0) targets.push("antigravity", "cursor-skills");
 
 const scratch = mkdtempSync(join(tmpdir(), "native-smoke-"));
@@ -217,6 +225,23 @@ async function checkCursorSkills() {
   return `${names.length} skills installed, upgraded (a dropped skill needs \`skills remove\`) and rolled back once each`;
 }
 
+async function checkCursorPublished() {
+  assert.ok(options.source && options.ref, "cursor-published needs --source and --ref");
+  // What the ref holds is the expectation: the install must be exactly it, once each.
+  const published = join(fresh("published"), "ref");
+  await run("git", ["clone", "--quiet", "--branch", options.ref, options.source, published]);
+  const names = sorted(skillNames(published));
+  const workspace = fresh("cursor-workspace");
+  await run("git", ["init", "-q", workspace]);
+  await run("npx", ["--yes", SKILLS_CLI, "add", `${options.source}#${options.ref}`, "-a", "cursor", "-y"], {
+    cwd: workspace,
+    env: { HOME: fresh("cursor-home") },
+  });
+  const installed = sorted(readdirSync(join(workspace, ".agents", "skills")));
+  assert.deepEqual(installed, names, "cursor: the published install is not each skill exactly once");
+  return `${names.length} skills installed from ${options.ref}, each once`;
+}
+
 /** Skill names from `agy -p /skills`, one "name<TAB>description" line each. */
 async function agySkillNames(cwd) {
   const { stdout } = await run("agy", ["--print-timeout", "90s", "-p", "/skills"], {
@@ -292,6 +317,7 @@ const checks = {
   "cursor-skills": checkCursorSkills,
   "antigravity-workspace": checkAntigravityWorkspace,
   "cursor-plugin": checkCursorPlugin,
+  "cursor-published": checkCursorPublished,
 };
 
 try {

@@ -1,0 +1,18 @@
+{
+  "hosts": {
+    "claude": "claude --version",
+    "codex": "codex --version",
+    "cursor": "cursor-agent --version",
+    "antigravity": "agy --version"
+  },
+  "gates": [
+    { "id": "frontmatter", "harness": "all", "command": "node scripts/check-frontmatter.mjs" },
+    { "id": "upstream-contract", "harness": "all", "command": "node scripts/enhanced/upstream-contract.mjs check" },
+    { "id": "downstream-tests", "harness": "all", "command": "node --test scripts/enhanced/*.test.mjs" },
+    { "id": "claude-validate", "harness": "claude", "command": "claude plugin validate \"$RELEASE_BUNDLE\" --strict" },
+    { "id": "claude-install", "harness": "claude", "command": "node scripts/enhanced/smoke-install.mjs claude" },
+    { "id": "codex-install", "harness": "codex", "command": "node scripts/enhanced/smoke-install.mjs codex" },
+    { "id": "cursor-install", "harness": "cursor", "command": "node scripts/enhanced/smoke-native.mjs cursor-skills cursor-plugin" },
+    { "id": "antigravity-install", "harness": "antigravity", "command": "node scripts/enhanced/smoke-native.mjs antigravity antigravity-workspace" }
+  ]
+}

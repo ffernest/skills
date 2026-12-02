@@ -1,0 +1,55 @@
+{
+  "dependencies": [
+    {
+      "path": "skills/engineering/tdd",
+      "why": "implement-reviewed and resolve-review call it by name and rely on its seam rule, which ADR 1000 decision 6 works around",
+      "sha256": "cb510a538834fd446bae7cff1e6e46c4b625524d162bfc56c6d64486115a48e3"
+    },
+    {
+      "path": "skills/engineering/domain-modeling",
+      "why": "implement-spec-reviewed calls it to write settled decisions into the spec or an ADR",
+      "sha256": "e36432074050a633a70ecdf311e17ea21d9fde628f58246b3694ecfe04711e84"
+    },
+    {
+      "path": "skills/engineering/to-tickets",
+      "why": "writes the ticket format (Status line, Blocked by line, acceptance checkboxes) that ticket-lifecycle parses and leaves untouched",
+      "sha256": "cd67eda5f86c02f6a566589d745348999bdc42fa23fe91d4cb509b0da3590814"
+    },
+    {
+      "path": "skills/engineering/to-spec",
+      "why": "writes the spec whose content hash the run plan records",
+      "sha256": "7c0ac5892441627cbe76e8587d47cbe3adedc61f779df5c9f82d473588503330"
+    },
+    {
+      "path": "skills/engineering/triage",
+      "why": "defines the triage roles, among them ready-for-agent, that a reopened ticket returns to",
+      "sha256": "cc3930f2f501738b67c5d3397518d537ffaf252c679bded57b090f2d31de0a22"
+    },
+    {
+      "path": "skills/engineering/setup-matt-pocock-skills",
+      "why": "writes docs/agents/issue-tracker.md and triage-labels.md, which setup-enhanced-workflows requires and reads",
+      "sha256": "62575ce56502cacdfcb0030933301f2686e8cf6907e6acd02866640982db0297"
+    },
+    {
+      "path": "skills/engineering/code-review",
+      "why": "the reference for independent-review's two axes and its rule that they are never merged or re-ranked",
+      "sha256": "e14d83d727f514a484858272f5a45d83d42ba7f84c078758a0341ffe6e8832e5"
+    },
+    {
+      "path": "skills/engineering/implement",
+      "why": "implement-reviewed mirrors its flow and must never call it",
+      "sha256": "d5d897a326da10fc82d4ccf99a0693c58d8606823171c477923e22e179a22f5d"
+    },
+    {
+      "path": "skills/engineering/implement-spec",
+      "why": "implement-spec-reviewed mirrors its flow and must never call it",
+      "sha256": "7c98ad26442cd37d6e79bc6f27d7c64355b09cf7d6d4eeae75803ea544278409"
+    },
+    {
+      "path": ".agents/invocation.md",
+      "why": "the user-invoked and model-invoked rules every enhanced skill follows",
+      "sha256": "c56cb8dbdf8d37e235fda514bbde9030b5d3376fe403d69ae54842cfd415eddf"
+    }
+  ],
+  "pluginVersion": "1.3.2"
+}

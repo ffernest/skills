@@ -4,7 +4,12 @@
 // tokens: Claude Code talks to a local stub that records each request, and
 // Codex renders its prompt offline.
 //
-//   node scripts/enhanced/smoke-install.mjs [claude] [codex]
+//   node scripts/enhanced/smoke-install.mjs [claude] [codex] [--source <git url> --ref <ref>]
+//
+// With --source and --ref it installs from that published git ref (a branch or a
+// tag) instead of a bundle built here, and checks what the ref's own manifest
+// says it holds. The source must be an https or http git URL: Claude Code and
+// Codex both refuse a file:// one.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -13,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { parseArgs, promisify } from "node:util";
 import { parse } from "yaml";
 
 const PLUGIN = "enhanced-engineering-skills";
@@ -30,7 +35,14 @@ const ORCHESTRATORS = [
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;
 
-const harnesses = process.argv.slice(2);
+const { values: options, positionals: harnesses } = parseArgs({
+  options: { source: { type: "string" }, ref: { type: "string" } },
+  allowPositionals: true,
+});
+if (Boolean(options.source) !== Boolean(options.ref)) {
+  console.error("--source and --ref go together");
+  process.exit(2);
+}
 if (harnesses.length === 0) harnesses.push("claude", "codex");
 
 const scratch = mkdtempSync(join(tmpdir(), "bundle-smoke-"));
@@ -148,7 +160,11 @@ async function checkClaude(skills) {
   }
 
   try {
-    await run("claude", ["plugin", "marketplace", "add", bundle], env);
+    await run(
+      "claude",
+      ["plugin", "marketplace", "add", options.source ? `${options.source}#${options.ref}` : bundle],
+      env,
+    );
     await run("claude", ["plugin", "install", ID], env);
 
     const { stdout } = await run("claude", ["plugin", "details", ID], env);
@@ -202,7 +218,11 @@ async function codexLoadedSkills(env) {
 
 async function checkCodex(skills) {
   const env = isolatedEnv("codex", (config) => ({ CODEX_HOME: config }));
-  await run("codex", ["plugin", "marketplace", "add", bundle], env);
+  await run(
+    "codex",
+    ["plugin", "marketplace", "add", ...(options.source ? [options.source, "--ref", options.ref] : [bundle])],
+    env,
+  );
   await run("codex", ["plugin", "add", ID], env);
 
   const loaded = await codexLoadedSkills(env);
@@ -218,11 +238,16 @@ async function checkCodex(skills) {
 }
 
 try {
-  await run(
-    process.execPath,
-    [join(dirname(fileURLToPath(import.meta.url)), "build-bundle.mjs"), "--out", bundle],
-    process.env,
-  );
+  if (options.source) {
+    // What the ref holds is the expectation: the installs must load exactly it.
+    await run("git", ["clone", "--quiet", "--branch", options.ref, options.source, bundle], process.env);
+  } else {
+    await run(
+      process.execPath,
+      [join(dirname(fileURLToPath(import.meta.url)), "build-bundle.mjs"), "--out", bundle],
+      process.env,
+    );
+  }
   const skills = bundledSkills();
   for (const { name } of ORCHESTRATORS) {
     assert.ok(
@@ -236,7 +261,7 @@ try {
     const { stdout } = await run(harness, ["--version"], { PATH: process.env.PATH, HOME: scratch });
     await check(skills);
     await assertInstalledCliRuns(harness);
-    console.log(`${harness} (${stdout.trim()}): ${skills.length} skills loaded once each, user-invoked ones hidden from the model`);
+    console.log(`${harness} (${stdout.trim()})${options.source ? ` from ${options.ref}` : ""}: ${skills.length} skills loaded once each, user-invoked ones hidden from the model`);
   }
 } finally {
   rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });

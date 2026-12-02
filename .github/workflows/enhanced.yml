@@ -35,6 +35,11 @@ jobs:
       - name: Check frontmatter
         run: npm run check-frontmatter
 
+      # Fails when an upstream skill the bundle depends on has changed. After
+      # reading the upstream diff, `upstream-contract.mjs pin` re-pins it.
+      - name: Check the upstream contract
+        run: node scripts/enhanced/upstream-contract.mjs check
+
       # Also fails unless each named orchestrator carries both invocation flags.
       - name: Test the bundle build and the helper CLI
         run: node --test scripts/enhanced/*.test.mjs
@@ -54,3 +59,39 @@ jobs:
       # see docs/enhanced-compatibility-matrix.md.
       - name: Install into a Cursor workspace through skills.sh
         run: node scripts/enhanced/smoke-native.mjs cursor-skills
+
+  # Rehearses merging the upstream mirror into this commit (design T20, T29):
+  # ancestry, a clean mirror, additive-only downstream files, the upstream skills
+  # unchanged in the bundle, then every gate on the merged tree. Changes nothing.
+  upstream-merge:
+    name: Rehearse the upstream merge
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install harness CLIs
+        run: npm install --global @anthropic-ai/claude-code@2.1.333 @openai/codex@0.172.0
+
+      # upstream-sync is the mirror; the real upstream tip proves it holds no
+      # downstream commit.
+      - name: Fetch the mirror and upstream
+        run: |
+          git remote add upstream https://github.com/mattpocock/skills.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin upstream-sync:refs/remotes/origin/upstream-sync
+
+      - name: Rehearse the merge
+        run: node scripts/enhanced/rehearse-merge.mjs --into HEAD --from origin/upstream-sync --upstream upstream/main

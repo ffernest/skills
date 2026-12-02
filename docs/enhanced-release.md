@@ -1,0 +1,43 @@
+# Enhanced bundle: pulling upstream and cutting a release
+
+How a maintainer takes in a newer upstream and publishes a release of `enhanced-engineering-skills`. The decisions are in [ADR 1008](../.agents/adr/1008-upstream-merge-rehearsal-and-release-gates.md) and [ADR 1000](../.agents/adr/1000-downstream-enhanced-workflows-baseline.md). What each host was shown to do is in [the compatibility matrix](./enhanced-compatibility-matrix.md).
+
+## Pull a newer upstream
+
+1. Advance the mirror, as the design says: on `upstream-sync`, `git merge --ff-only upstream/main`, then push it. Never put a downstream commit on it.
+2. Rehearse before merging. From the branch you will merge into:
+
+   ```sh
+   node scripts/enhanced/rehearse-merge.mjs --into develop --from upstream-sync --upstream upstream/main
+   ```
+
+   It prints a JSON report and changes nothing. A failing check names itself: `merge` lists conflicts, `additive-only` lists the upstream files downstream changed, `upstream-skills-intact` lists files of an upstream skill that differ in the bundle, and each gate shows its output. CI runs the same command on every push and pull request.
+3. If `upstream-contract` fails, upstream changed a skill the bundle depends on. Read `git diff <old> upstream/main -- <path>`, update the enhanced skills that depend on it, then `node scripts/enhanced/upstream-contract.mjs pin` and commit the lock with that change.
+4. Merge with a merge commit (not a squash), so the next merge has its ancestry.
+
+## Cut a release
+
+Run on a machine with Claude Code, Codex, Cursor and Antigravity installed and logged in: the gates in `scripts/enhanced/release-gates.json` need all four, and there is no flag to skip one.
+
+```sh
+node scripts/enhanced/publish-release.mjs --version 0.1.0 \
+  --upstream-sync origin/upstream-sync --upstream upstream/main --dry-run
+```
+
+`--dry-run` runs every check and gate and builds the `dist` commit, and pushes nothing. Drop it to publish. It refuses when the tag exists anywhere, when the rehearsal's git checks fail, when a supported host has no gate or cannot report a version, or when a gate fails (its log path is printed). Publishing adds one commit to `dist` and the tag `enhanced-v0.1.0` in a single atomic push, with no force. Add `--zip-dir <dir>` to also write the Antigravity release zip and its sha256, which `RELEASE.json` then records.
+
+## Verify a release
+
+```sh
+node scripts/enhanced/verify-release.mjs --remote https://github.com/ffernest/skills.git --version 0.1.0 --install
+```
+
+It fetches `dist` and the tag, checks the record, the notes and the history, rebuilds from the recorded source SHA and compares file by file, and (`--install`) installs from the branch and from the tag in Claude Code, Codex and Cursor. Antigravity has no custom marketplace, so its published route is the release zip, installed by unzipping it (see the matrix).
+
+## Install a release
+
+- Follow releases: `ffernest/skills@dist`. Pin one: `ffernest/skills@enhanced-v0.1.0`.
+- Claude Code: `claude plugin marketplace add https://github.com/ffernest/skills.git#dist`, then `claude plugin install enhanced-engineering-skills@enhanced-skills`.
+- Codex: `codex plugin marketplace add https://github.com/ffernest/skills.git --ref dist`, then `codex plugin add enhanced-engineering-skills@enhanced-skills`.
+- Cursor: `npx skills@1.10.0 add https://github.com/ffernest/skills.git#dist -a cursor`.
+- Remove the upstream plugin first: both would register each upstream skill (ADR 1000, decision 2).
