@@ -18,6 +18,7 @@ import {
 } from "./git.mjs";
 import { takeBaseline } from "./integrity.mjs";
 import { Blocked } from "./outcome.mjs";
+import { readLedger } from "./ledger.mjs";
 import { openReview, reviewFiles, saveRun, sha256, writeJson } from "./run.mjs";
 import { acceptanceCriteria, locateTicket } from "./ticket.mjs";
 
@@ -78,7 +79,8 @@ export function pinRepository({ ticket, isolate = false }, { criteriaRequired })
   const excludedChanges = uncommitted.filter(
     (path) => path !== located.path && path !== located.specPath,
   );
-  return { repo, config, located, ticketBytes, criteria, branch, targetSha, excludedChanges };
+  const ledger = readLedger(repo, located);
+  return { repo, config, located, ticketBytes, criteria, branch, targetSha, excludedChanges, ledger };
 }
 
 /** A new run's folder, outside the repository. */

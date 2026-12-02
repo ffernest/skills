@@ -25,7 +25,7 @@ It prints:
 
 The ticket is left uncommitted for the user.
 
-No command ticks a box or sets `resolved`. Asked to close a ticket, say that these workflows cannot do it yet.
+`reopen` never ticks a box or sets `resolved`. Only the completion gate does, through `gate-close`, which `review-and-resolve` runs after its review rounds: it resolves the ticket and ticks the criteria the last audit found `PASS` when the outcome is COMPLETE or COMPLETE_WITH_WARNINGS, and changes nothing otherwise. Asked to close a ticket, call the Skill tool with `review-and-resolve` rather than editing it.
 
 ## Refusals
 

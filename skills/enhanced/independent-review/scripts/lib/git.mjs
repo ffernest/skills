@@ -80,6 +80,14 @@ export function resolveCommit(repo, ref) {
   return result.stdout.trim();
 }
 
+/** Whether `ancestor` is `descendant` or leads to it. */
+export function isAncestor(repo, ancestor, descendant) {
+  const result = tryGit(repo, ["merge-base", "--is-ancestor", ancestor, descendant]);
+  if (result.status === 0) return true;
+  if (result.status === 1) return false;
+  throw refusal(result, "git-failed", `git could not compare ${ancestor} with ${descendant}.`);
+}
+
 /** The commit the two diverge from, which a three-dot diff compares against. */
 export function mergeBaseOf(repo, base, head) {
   const result = tryGit(repo, ["merge-base", base, head]);

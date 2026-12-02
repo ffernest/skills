@@ -61,6 +61,10 @@ A change review judges the diff between a base and HEAD on two axes, **Standards
 
 Reviewers are dispatched as below, with `change-review` in place of `acceptance-audit` and the request's `requestPath`. Each record has `baseSha`, `mergeBase`, `changedFiles` and the axis's `report.findings`, and `counts` is `{findings, blocking}` for that axis alone. `reopen` applies an acceptance audit only, and refuses a change review's run.
 
+## Rounds and earlier findings
+
+In a loop of review rounds (`review-and-resolve`), each round is one audit run, plus one change review run when the diff is not empty. `prepare` and `prepare-change` read the ticket's gate ledger and put the findings an earlier round left standing into each request as `previousFindings`: the audit rules on the audit's, and each change axis on its own. The report answers each with a verdict in `verifications` (`VERIFIED`, `NOT_FIXED` or `RETRACTED`), and the CLI rejects a report that skips one, invents one, or contradicts its own criterion results. These verdicts are the only way a finding reaches VERIFIED or RETRACTED, so dispatch the reviewer as usual and add nothing to its prompt about the earlier findings. Retries within a run are attempts, never rounds.
+
 ## Attempts
 
 Each review has three **attempts**. A retry is the same review again, never a new review round. The CLI keeps the count, and a refusal from `run` or `record` says what is left in `attemptsLeft`:

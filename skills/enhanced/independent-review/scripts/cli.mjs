@@ -43,6 +43,33 @@
 //       ticket and the spec are still as the audit pinned them. If any moved,
 //       it blocks as stale-audit and changes nothing.
 //
+//   gate-round --ticket <path> --audit <run-dir> [--change <run-dir>]
+//       Takes in one review round: the recorded acceptance audit and, when the
+//       diff was not empty, the two-axis change review, both at the current
+//       HEAD. The reviewers' verdicts move the findings they ruled on, their new
+//       findings enter as OPEN under keys such as 2.AUD-001, and the round is
+//       counted. Refused once the round budget (config roundBudget, default 3,
+//       plus any approved extension) is spent.
+//   gate-disposition --ticket <path> --finding <key> --as <how> [...]
+//       The implementer's answer to a finding: accepted, fixed (--commit),
+//       disputed (--evidence), deferred (--follow-up) or escalated (--question).
+//       Only the legal moves of the lifecycle are accepted.
+//   gate-approve --ticket <path> --kind waiver|deferral|extension --statement <words>
+//       Records the user's approval, in their words: a waiver of a disputed
+//       finding, a deferral to a follow-up (--follow-up), or more rounds
+//       (--rounds 1..3). Nothing blocking is waived or deferred. Only a
+//       user-invoked skill asks for it.
+//   gate-status --ticket <path>
+//       The rounds spent and left, every finding's state and the approvals.
+//   gate-close --ticket <path> [--check <command>]...
+//       Runs the mandatory checks (config qualityGates plus each --check) once
+//       nothing else blocks, then decides the outcome: COMPLETE,
+//       COMPLETE_WITH_WARNINGS, BLOCKED or FAILED. Only the first two set the
+//       ticket to resolved and tick the criteria the latest audit found PASS.
+//       Writes summary.json and summary.md beside the ledger. Exits 0 on a
+//       resolving outcome, 3 on BLOCKED and 1 on FAILED, and prints the whole
+//       summary in each case.
+//
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
 // writes. A held lock blocks a command at once, as report-locked or
@@ -65,6 +92,7 @@ import { parseArgs } from "node:util";
 import { prepareChange } from "./lib/change.mjs";
 import { prepare, record, run } from "./lib/commands.mjs";
 import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
+import { gateApprove, gateClose, gateDisposition, gateRound, gateStatus } from "./lib/gate.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 
 const COMMANDS = {
@@ -83,15 +111,29 @@ const COMMANDS = {
   record: { handler: record, required: ["run-dir"], optional: ["review"] },
   reopen: { handler: reopen, required: ["run-dir"] },
   "ticket-status": { handler: ticketStatus, required: ["ticket"] },
+  "gate-round": { handler: gateRound, required: ["ticket", "audit"], optional: ["change"] },
+  "gate-disposition": {
+    handler: gateDisposition,
+    required: ["ticket", "finding", "as"],
+    optional: ["commit", "evidence", "follow-up", "question"],
+  },
+  "gate-approve": {
+    handler: gateApprove,
+    required: ["ticket", "kind", "statement"],
+    optional: ["finding", "follow-up", "rounds"],
+  },
+  "gate-status": { handler: gateStatus, required: ["ticket"] },
+  "gate-close": { handler: gateClose, required: ["ticket"], repeatable: ["check"] },
 };
 
 function parse([name, ...rest]) {
   if (!Object.hasOwn(COMMANDS, name ?? "")) {
     throw new UsageError(`unknown command. Use one of: ${Object.keys(COMMANDS).join(", ")}`);
   }
-  const { handler, required, optional = [], switches = [] } = COMMANDS[name];
+  const { handler, required, optional = [], switches = [], repeatable = [] } = COMMANDS[name];
   const options = Object.fromEntries([
     ...[...required, ...optional].map((key) => [key, { type: "string" }]),
+    ...repeatable.map((key) => [key, { type: "string", multiple: true }]),
     ...switches.map((key) => [key, { type: "boolean" }]),
   ]);
   let values;
@@ -114,7 +156,10 @@ function finish(code, body) {
 
 try {
   const { handler, values } = parse(process.argv.slice(2));
-  finish(EXIT.ok, { ok: true, ...(await handler(values)) });
+  const body = await handler(values);
+  // A gate that reached BLOCKED or FAILED says so by its exit code, with its full report.
+  const code = { BLOCKED: EXIT.blocked, FAILED: EXIT.internal }[body.outcome] ?? EXIT.ok;
+  finish(code, { ok: code === EXIT.ok, ...body });
 } catch (error) {
   if (error instanceof Blocked) {
     const { reason, message, details, attempts, attemptsLeft } = error;

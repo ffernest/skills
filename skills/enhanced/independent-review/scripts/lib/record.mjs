@@ -111,7 +111,8 @@ export function recordedReport({ repository, request, files, reportJson }) {
   }
   const text = readFileSync(reportJson, "utf8");
   const { report } = JSON.parse(text);
-  const accepted = acceptReport(request, JSON.stringify(report), pinnedReader(repository, request));
+  const { accept } = OPERATIONS[request.operation];
+  const accepted = accept(request, JSON.stringify(report), pinnedReader(repository, request));
   // The reviews area is open to anything that can write the repository, so only
   // the very bytes `run` or `record` wrote count.
   if (!existsSync(files.receipt) || readFileSync(files.receipt, "utf8") !== sha256(text)) {

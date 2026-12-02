@@ -2,8 +2,18 @@
 // rendered. Like an audit report, a reply is untrusted data: parsed and checked,
 // never run. Each axis is its own review with its own report, and nothing here
 // merges, orders or compares the findings of two axes.
-import { documentLine, inline, list, location, locationErrors, reject, servedLine } from "./audit-report.mjs";
+import {
+  documentLine,
+  inline,
+  list,
+  location,
+  locationErrors,
+  reject,
+  renderVerifications,
+  servedLine,
+} from "./audit-report.mjs";
 import { schemaErrors } from "./schema.mjs";
+import { verificationErrors } from "./verification.mjs";
 
 // The finding kinds each axis may raise, and the prefix of that axis's IDs.
 export const AXES = {
@@ -33,7 +43,10 @@ export function acceptChangeReport(request, reply, pinned) {
       .filter((field) => report[field] !== request[field])
       .map((field) => `${field} is ${report[field]}, but the request's is ${request[field]}`),
   );
-  reject("report-rules", findingErrors(request.axis, report.findings, pinned.code));
+  reject("report-rules", [
+    ...findingErrors(request.axis, report.findings, pinned.code),
+    ...verificationErrors(request, report),
+  ]);
   return report;
 }
 
@@ -103,6 +116,7 @@ export function renderChangeMarkdown(record) {
     );
   }
 
+  lines.push(...renderVerifications(report));
   lines.push("", "## Review notes", "", ...list("Limitations", report.limitations));
   lines.push(...list("Errors", report.errors), "");
   return lines.join("\n");

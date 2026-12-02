@@ -10,6 +10,7 @@ import {
 } from "./adapter.mjs";
 import { attemptLog } from "./attempts.mjs";
 import { loadConfig } from "./config.mjs";
+import { previousFindings } from "./ledger.mjs";
 import { withLock } from "./files.mjs";
 import { assertUntouched } from "./integrity.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
@@ -38,6 +39,8 @@ export function prepare({ ticket, isolate = false, reviewers = "1" }) {
     axis: "acceptance",
     instructionsPath: AUDIT_INSTRUCTIONS,
     reportSchemaPath: schemaPath("audit-report"),
+    // What an earlier round left standing, which this audit rules on again.
+    previousFindings: previousFindings(pin.ledger, { operation: "acceptance-audit", axis: "acceptance" }),
   };
   const reviews = writeReviews(
     pin,

@@ -179,6 +179,7 @@ const MODEL_INVOKED = [
   "change-review",
   "independent-review",
   "resolve-review",
+  "review-and-resolve",
   "ticket-lifecycle",
 ];
 

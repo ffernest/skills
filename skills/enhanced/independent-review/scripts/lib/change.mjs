@@ -3,6 +3,7 @@
 // merge-base, so a base that moved on after the branch left it counts for nothing.
 import { CHANGE_INSTRUCTIONS } from "./adapter.mjs";
 import { changedFiles, mergeBaseOf, resolveCommit } from "./git.mjs";
+import { previousFindings } from "./ledger.mjs";
 import { Blocked } from "./outcome.mjs";
 import { commonRequest, createRun, pinRepository, writeReviews } from "./pinning.mjs";
 import { schemaPath } from "./schema.mjs";
@@ -58,7 +59,11 @@ export function prepareChange({ ticket, base, isolate = false, cumulative = fals
     common,
     REVIEWS.map(({ reviewId, axis }) => ({
       reviewId,
-      request: { axis },
+      // Each axis rules again on what its own earlier reviews left standing.
+      request: {
+        axis,
+        previousFindings: previousFindings(pin.ledger, { operation: "change-review", axis }),
+      },
       summary: { axis },
     })),
   );

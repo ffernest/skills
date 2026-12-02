@@ -111,6 +111,19 @@
         }
       }
     },
+    "verifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "verdict", "evidence"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["VERIFIED", "NOT_FIXED", "RETRACTED"] },
+          "evidence": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "limitations": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } }
   }

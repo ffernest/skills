@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review and Resolve"
+  short_description: "Bounded review and fix loop with a completion gate"

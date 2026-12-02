@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import { REVIEWS_AREA } from "./git.mjs";
 import { Blocked } from "./outcome.mjs";
 import { schemaErrors } from "./schema.mjs";
+import { stillFailing, verificationErrors } from "./verification.mjs";
 
 export const RESULTS = ["PASS", "FAIL", "UNVERIFIED", "SUPERSEDED"];
 
@@ -47,6 +48,7 @@ export function acceptReport(request, reply, pinned) {
   reject("report-rules", [
     ...coverageErrors(request.criteria, report.criteria),
     ...findingErrors(request.criteria, report),
+    ...verificationErrors(request, report, (id) => report.criteria.find((c) => c.id === id)?.result),
     ...report.criteria.flatMap((criterion) =>
       [
         ...locationErrors(criterion.codeLocations, pinned.code),
@@ -126,7 +128,10 @@ function* resultErrors(request, report, criterion, readDocument) {
     }
   }
   if (result === "FAIL") {
-    if (!report.findings.some((f) => f.criterionId === id)) yield "FAIL needs a finding";
+    // A NOT_FIXED verdict is the finding, so a criterion is not accused twice.
+    if (!report.findings.some((f) => f.criterionId === id) && !stillFailing(request, report, id)) {
+      yield "FAIL needs a finding, or a NOT_FIXED verdict on an earlier one";
+    }
     if (codeLocations.length === 0 && !tests.some((t) => t.outcome === "failed")) {
       yield "FAIL needs a code location or a failing test. A test that could not run shows " +
         "no defect, so that result is UNVERIFIED.";
@@ -186,6 +191,16 @@ export const location = ({ path, line }) => (line === null ? path : `${path}:${l
 
 export const servedLine = (model) =>
   model ? `${inline(model)} (from the host's usage data)` : "not reported by the host";
+
+/** The verdicts on earlier findings, when the report has any. */
+export function renderVerifications({ verifications = [] }) {
+  if (verifications.length === 0) return [];
+  return [
+    "",
+    "## Verifications of earlier findings",
+    ...verifications.flatMap((v) => ["", `- ${inline(v.key)}: ${v.verdict}. ${inline(v.evidence)}`]),
+  ];
+}
 
 export function renderMarkdown(record) {
   const { reviewer, report } = record;
@@ -258,6 +273,7 @@ export function renderMarkdown(record) {
     );
   }
 
+  lines.push(...renderVerifications(report));
   lines.push("", "## Audit notes", "", ...list("Limitations", report.limitations));
   lines.push(...list("Errors", report.errors), "");
   return lines.join("\n");

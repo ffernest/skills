@@ -150,15 +150,19 @@ export function statusLine(source) {
   return { line, label, tail, status: value, form: label.startsWith("**") ? "bold" : "plain" };
 }
 
-/** `source` with a new status value and the named criteria unticked. */
-export function rewriteTicket(source, { status, untick }) {
+/** `source` with a new status value, the named criteria unticked and the others named ticked. */
+export function rewriteTicket(source, { status, untick = [], tick = [] }) {
   // Lines sit at even indexes and keep their own line endings between them.
   const parts = source.split(/(\r?\n)/);
   const current = statusLine(source);
   parts[current.line * 2] = `${current.label}${status}${current.tail}`;
-  for (const item of criteriaItems(source).filter(({ id }) => untick.includes(id))) {
-    const line = parts[item.line * 2];
-    parts[item.line * 2] = `${line.slice(0, item.boxColumn)} ${line.slice(item.boxColumn + 1)}`;
-  }
+  const mark = (ids, box) => {
+    for (const item of criteriaItems(source).filter(({ id }) => ids.includes(id))) {
+      const line = parts[item.line * 2];
+      parts[item.line * 2] = `${line.slice(0, item.boxColumn)}${box}${line.slice(item.boxColumn + 1)}`;
+    }
+  };
+  mark(untick, " ");
+  mark(tick, "x");
   return parts.join("");
 }
