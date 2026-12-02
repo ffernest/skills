@@ -154,7 +154,7 @@ test("the implement-spec-reviewed orchestrator calls only the supporting skills 
   assert.equal(userInvoked, true);
   assert.deepEqual(
     [...new Set(skillCalls(text))].sort(),
-    ["domain-modeling", "independent-review", "review-and-resolve", "tdd"],
+    ["domain-modeling", "independent-review", "review-and-resolve", "tdd", "ticket-lifecycle"],
   );
 });
 
@@ -164,7 +164,18 @@ test("the implement-spec-reviewed orchestrator approves nothing and merges no pu
   const { text } = skills().find(({ name }) => name === "implement-spec-reviewed");
   assert.doesNotMatch(text, /gate-approve|create-ticket --run-dir/);
   assert.doesNotMatch(text, /gh pr (merge|ready)|git push/);
-  for (const command of ["schedule-status", "schedule-start", "schedule-merge-begin", "schedule-merge-end", "schedule-block"]) {
+  const commands = [
+    "schedule-status",
+    "schedule-start",
+    "schedule-merge-begin",
+    "schedule-merge-end",
+    "schedule-block",
+    "schedule-checkpoint",
+    "schedule-repair-begin",
+    "schedule-final",
+    "schedule-cleanup",
+  ];
+  for (const command of commands) {
     assert.match(text, new RegExp(`\`${command} --spec`));
   }
 });
@@ -173,7 +184,20 @@ test("every scheduling command a skill names is one the helper CLI has", () => {
   const named = new Set(
     skills().flatMap(({ text }) => [...text.matchAll(/`(schedule-[a-z-]+)[ `]/g)].map((m) => m[1])),
   );
-  assert.deepEqual([...named].sort(), ["schedule-block", "schedule-merge-begin", "schedule-merge-end", "schedule-start", "schedule-status"]);
+  assert.deepEqual(
+    [...named].sort(),
+    [
+      "schedule-block",
+      "schedule-checkpoint",
+      "schedule-cleanup",
+      "schedule-final",
+      "schedule-merge-begin",
+      "schedule-merge-end",
+      "schedule-repair-begin",
+      "schedule-start",
+      "schedule-status",
+    ],
+  );
   const unknown = [...named].filter((command) => {
     const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
     return /unknown command/.test(JSON.parse(stdout).message);

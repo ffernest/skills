@@ -29,6 +29,18 @@ function sameRepository(repository) {
   }
 }
 
+/** What each ticket's own audit in a spec run decided of it, read from the ticket as the audit pinned it. */
+export function auditResults({ repository, audits }) {
+  return audits.map((review) => {
+    const { id, path } = locateTicket(repository, review.request.ticket.path, repository);
+    const before = statusLine(readFileSync(review.request.ticket.copyPath, "utf8")).status;
+    const report = recordedReport(review);
+    const { after, failed, questions } = decide(before, report.criteria);
+    const unverified = distinct(report.criteria.filter((c) => c.result === "UNVERIFIED").map((c) => c.id));
+    return { ticket: id, path, before, after, failed, questions, unverified };
+  });
+}
+
 /**
  * What the audit a repair began from decided of each ticket, read from the
  * ticket as the audit pinned it, since the repair rewrites the ticket. A ticket
@@ -38,18 +50,11 @@ function sameRepository(repository) {
  * in any other status, or with a question for the user, is the user's to move.
  */
 function baselineOf(open) {
-  const { repository, wide, audits } = open;
+  const { wide } = open;
   const { request } = wide;
   const blockers = new Map(request.tickets.map(({ id, blockedBy }) => [id, blockedBy]));
   const order = request.tickets.map(({ id }) => id);
-  const results = audits.map((review) => {
-    const { id, path } = locateTicket(repository, review.request.ticket.path, repository);
-    const before = statusLine(readFileSync(review.request.ticket.copyPath, "utf8")).status;
-    const report = recordedReport(review);
-    const { after, failed, questions } = decide(before, report.criteria);
-    const unverified = distinct(report.criteria.filter((c) => c.result === "UNVERIFIED").map((c) => c.id));
-    return { ticket: id, path, before, after, failed, questions, unverified };
-  });
+  const results = auditResults(open);
   const toRepair = results
     .filter(
       ({ before, failed, questions }) =>

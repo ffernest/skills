@@ -43,6 +43,21 @@
       }
     },
     "lastTicketNumber": { "type": "integer", "minimum": 0 },
+    "notDue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256", "matchesTargetSha", "copyPath"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "matchesTargetSha": { "type": "boolean" },
+          "copyPath": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "tickets": {
       "type": "array",
       "items": {

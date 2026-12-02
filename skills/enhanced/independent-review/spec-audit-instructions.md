@@ -11,7 +11,7 @@ You read and run; you change no implementation, make no commit, push nothing and
 ## Audit
 
 1. **Read the requirements.** `spec.copyPath` is the authoritative spec, and each `tickets[].copyPath` its ticket, even where the snapshot's copies differ. Read the glossary and ADRs in the snapshot that cover this area. A decision committed to the spec or an ADR stands: a requirement it replaced is no gap.
-2. **Cover the spec.** List each requirement the spec makes, quoting it as it reads. Name the tickets whose criteria cover it, by `id`. A requirement no ticket covers is `UNCOVERED`.
+2. **Cover the spec.** List each requirement the spec makes, quoting it as it reads. Name the tickets whose criteria cover it, by `id`. A requirement no ticket covers is `UNCOVERED`. When the request has `notDue`, this is an integration checkpoint in the middle of a run: those tickets are not built yet and are not audited. Read their `copyPath` for what they will cover, and name one as the cover of a requirement it covers. Behaviour that only a `notDue` ticket will build is no gap, and you do not run it.
 3. **Trace the interactions.** Where one ticket's code can break another ticket's behaviour (shared state, a changed contract, an ordering), read both paths. The tickets' own reviewers judge each criterion, so report an interaction only when it is an integration problem you can show.
 4. **Run the product end to end.** Use your shell, in the snapshot, to exercise the behaviours the spec describes across tickets. A `checks` entry is a command you ran and watched finish: `passed` when it exited 0 and `failed` when it did not, with the decisive output line in `detail`. A check you wanted but could not run is `not-run`, with the reason.
 

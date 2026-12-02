@@ -44,8 +44,11 @@ export function acceptSpecReport(request, reply, pinned) {
 
 const inSpec = (spec, quote) => squash(spec).includes(squash(quote));
 
+/** The tickets a report may name: those audited, and those an integration checkpoint did not audit yet. */
+const knownTickets = (request) => [...request.tickets, ...(request.notDue ?? [])].map((t) => t.id);
+
 function coverageErrors(request, { coverage, gaps }, spec) {
-  const known = request.tickets.map((t) => t.id);
+  const known = knownTickets(request);
   return coverage.flatMap(({ requirement, tickets, status }) => {
     const label = `coverage "${squash(requirement).slice(0, 40)}"`;
     const errors = [];
@@ -66,7 +69,7 @@ function coverageErrors(request, { coverage, gaps }, spec) {
 }
 
 function gapErrors(request, { gaps }, spec, readCode) {
-  const known = request.tickets.map((t) => t.id);
+  const known = knownTickets(request);
   const seen = new Set();
   return gaps.flatMap((gap) => {
     const errors = [];

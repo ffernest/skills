@@ -1,15 +1,15 @@
 ---
 name: implement-spec-reviewed
-description: Implement a whole spec unattended after one pre-flight with the developer. Fresh implementers work in isolated worktrees, merges go through one lane, and each ticket passes its own review and acceptance gate before anything that waits for it starts.
+description: Implement a whole spec unattended after one pre-flight with the developer. Fresh implementers work in isolated worktrees, merges go through one lane, each ticket passes its own review and acceptance gate before anything that waits for it starts, and integration checkpoints and a final spec gate judge the tickets together.
 argument-hint: "<spec> [--preflight-only]"
 disable-model-invocation: true
 ---
 
 `implement-spec-reviewed <spec> [--preflight-only]`
 
-A run of a whole spec has three phases: pre-flight, gated scheduling and integration checkpoints. This skill carries the first two. In pre-flight you interview the developer once, so that nobody is needed later, and you record what they settled in a **run plan**. `--preflight-only` writes the plan and stops. Without it, the run goes on only from a plan that is still valid, and schedules the tickets (step 7) with nobody to ask.
+A run of a whole spec has three phases: pre-flight, gated scheduling and integration checkpoints, which end in the final spec gate. In pre-flight you interview the developer once, so that nobody is needed later, and you record what they settled in a **run plan**. `--preflight-only` writes the plan and stops. Without it, the run goes on only from a plan that is still valid, and schedules the tickets (step 7) with nobody to ask, audits them together at the planned frequency (step 10) and ends in the final spec gate (step 12).
 
-You never edit a ticket, a report, a ledger or the schedule yourself, and you start no implementer during pre-flight. You push nothing, open no pull request and merge none: no pull request is ever merged by this skill. Only the developer approves a change to the spec or to an ADR: you propose the words, and write them only once they have said yes in this conversation. You approve no waiver, no deferral, no new ticket and no extra review round: the helper has a command for each, and none of them is yours.
+You never edit a ticket, a report, a ledger or the schedule yourself, and you start no implementer during pre-flight. You push nothing, open no pull request, mark none ready and merge none: no pull request is ever merged by this skill. Only the developer approves a change to the spec or to an ADR: you propose the words, and write them only once they have said yes in this conversation. You approve no waiver, no deferral, no new ticket and no extra review round: the helper has a command for each, and none of them is yours.
 
 This skill never calls upstream `implement-spec` or `implement`, and no user-invoked skill at all, `implement-reviewed` included.
 
@@ -92,17 +92,17 @@ A spec or ticket the developer edits after pre-flight makes the plan stale, and 
 
 ## 7. Schedule the tickets, with a gate for each
 
-From here nobody is there to ask. **A decision that is not yours to make is never guessed**: the ticket it concerns is blocked (see step 11) and the run goes on with whatever else it can.
+From here nobody is there to ask. **A decision that is not yours to make is never guessed**: the ticket it concerns is blocked (see step 15) and the run goes on with whatever else it can.
 
 The tree must hold no uncommitted change, apart from reports and the run plan. Commit what pre-flight wrote into the spec or an ADR first, or stop and say so.
 
-The helper keeps the schedule in `.scratch/<feature>/reviews/spec/schedule.json`, and only the helper writes it. What each ticket is doing is derived from the plan, the tickets and their gate ledgers, and `schedule-status --spec <path>` prints it: `frontier` (may start now), `implementing`, `merging`, `gating`, `passed`, `pending`, `paused`, `blocked` (each with `why`) and the `lane`. **Nothing is started, merged or resolved except through the commands below**, and each refuses what the rules forbid:
+The helper keeps the schedule in `.scratch/<feature>/reviews/spec/schedule.json`, and only the helper writes it. What each ticket is doing is derived from the plan, the tickets and their gate ledgers, and `schedule-status --spec <path>` prints it: `frontier` (may start now), `implementing`, `merging`, `gating`, `repairing`, `passed`, `pending`, `paused`, `blocked` (each with `why`), the `lane`, whether a `checkpoint` is due, the state of the `final` gate and whether the run is `complete`. A ticket that a checkpoint disproved is `reopened`, and counts as blocked until its repair passes. **Nothing is started, merged or resolved except through the commands below**, and each refuses what the rules forbid:
 
 - A ticket is on the `frontier` only when every ticket it waits for has **passed its gate**: its gate said COMPLETE or COMPLETE_WITH_WARNINGS and the ticket is `resolved`. A ticket resolved before pre-flight has passed. A ticket resolved any other way is `unverified`, and what waits for it waits on.
-- There is **one lane** for the integration branch. A merge takes it, the merged ticket's gate holds it, and that gate's close frees it. Merges, a gate's remediation commits and tracker writes therefore never run at the same time. Implementers work in their own worktrees, outside the lane, so they keep working while a gate runs.
-- A gate that ends BLOCKED or FAILED blocks its ticket and **pauses only the tickets that wait for it, directly or through others**. Unrelated tickets go on.
+- There is **one lane** for the integration branch. A merge takes it, the merged ticket's gate holds it, and that gate's close frees it. A repair (step 11) takes it the same way. Merges, a gate's remediation commits and tracker writes therefore never run at the same time. Implementers work in their own worktrees, outside the lane, so they keep working while a gate runs.
+- A gate that ends BLOCKED or FAILED blocks its ticket and **pauses only the tickets that wait for it, directly or through others**. Unrelated tickets go on. A ticket a checkpoint disproved does the same, and an implementer whose ticket waits for it keeps its worktree but is not merged.
 
-Repeat steps 8 and 9, beginning each pass with `schedule-status`, until step 10 says to stop.
+Repeat steps 8 to 13, beginning each pass with `schedule-status`, until step 14 says to stop.
 
 ## 8. Start implementers
 
@@ -119,23 +119,61 @@ For each ticket in `frontier`, do all of this, and start every one before you sp
 Pick a ticket whose implementer replied `DONE`, one at a time, and with the lane free:
 
 1. `schedule-merge-begin --spec <path> --ticket <id>`. `lane-busy` means another ticket's gate is open: finish that gate first. `dirty-tree` means a tracker write is not yet committed (item 5 of this step). `worktree-dirty` or `worktree-branch` means the implementer left something undone: send it back, with the same prompt, to finish.
-2. Merge its branch into the integration branch: `git merge --no-ff -m "Merge <id>" <branch>`. On a **conflict**, never resolve it: `git merge --abort`, then `schedule-merge-end --spec <path> --ticket <id> --abort`, then block the ticket as step 11 says, with the conflicting paths as the question.
+2. Merge its branch into the integration branch: `git merge --no-ff -m "Merge <id>" <branch>`. On a **conflict**, never resolve it: `git merge --abort`, then `schedule-merge-end --spec <path> --ticket <id> --abort`, then block the ticket as step 15 says, with the conflicting paths as the question.
 3. `schedule-merge-end --spec <path> --ticket <id>`. Its output holds `before` and `after`, the integration HEAD before and after the merge, now recorded in the run's reports. **`before` is the base of this ticket's gate.**
 4. **Run the gate yourself, in this conversation, on the merged HEAD.** A gate dispatches reviewers of its own, which an implementer subagent cannot do on most hosts, and the implementers you started keep working meanwhile. Call the Skill tool with `review-and-resolve` and follow it for this ticket, with the base `before`, the seams from the run plan and its `checks`. It runs the independent change review of **this ticket's merged diff alone** (from `before`, so no earlier ticket's work is in it), the acceptance audit against the merged HEAD, and bounded remediation, and ends in COMPLETE, COMPLETE_WITH_WARNINGS, BLOCKED or FAILED. Remediation commits land on the integration branch, which the lane holds for this ticket alone.
-5. Commit the tracker write by name, which frees the lane: when the gate resolved the ticket, its ticket file (the only writer of its status and ticks is `gate-close`), with the message `enhanced: resolve <id>`. A ticket whose gate did not review its merged diff from `before` is `unverified`, and its dependants wait. A BLOCKED or FAILED gate leaves the ticket as it was and there is nothing to commit. Reports stay uncommitted, as in every other workflow here, and the helper ignores them when it checks the tree. Run `schedule-status` again: the lane is free, a ticket that passed has unblocked its dependants, and one that did not has paused them.
+5. Commit the tracker write by name, which frees the lane: when the gate resolved the ticket, its ticket file (the only writer of its status and ticks is `gate-close`), with the message `enhanced: resolve <id>`. A ticket whose gate did not review its merged diff from `before` is `unverified`, and its dependants wait. A BLOCKED or FAILED gate leaves the ticket as it was and there is nothing to commit. Reports stay uncommitted, as in every other workflow here, and the helper ignores them when it checks the tree. Run `schedule-status` again: the lane is free, a ticket that passed has unblocked its dependants, and one that did not has paused them. When its `checkpoint.due` is true, step 10 comes before the next merge.
 
 A gate that needs something only the developer may give (a waiver, a deferral, more rounds, a requirement settled) ends BLOCKED, and stays so. You record no approval: leave it for the developer's next session.
 
-## 10. Stop
+## 10. Checkpoint the tickets together
 
-Stop when no implementer is running, the lane is free and `frontier` is empty, and `schedule-status` says what is left: if `done` is true, every ticket passed its gate. Integration checkpoints and the final spec gate follow in a later ticket and this skill does not carry them: say so, and do not call the spec complete or mark any pull request ready.
+A ticket's gate judges that ticket alone. A checkpoint judges every resolved ticket and the spec as a whole on one HEAD, so that a later ticket that broke an earlier one is found while the run can still repair it. The plan's `checkpoints` set how often: after every N passed gates, after a ticket that many others wait for, or only at the end. When `schedule-status` has `checkpoint.due` and no `lane`, do this before the next merge:
 
-Report from `schedule-status`: the tickets that `passed` (with the HEAD their gate closed on), those `blocked` with `why` and the next action for each (the developer settles a question and pre-flights again, runs `implement-reviewed` on the ticket to spend more rounds, or repairs it), those `paused` and by which ticket, and those still `pending`. Name the worktrees and branches of blocked tickets: they are kept. Nothing was pushed, and no pull request was merged.
+1. Call the Skill tool with `independent-review` and follow it for a spec audit of the HEAD that stands, prepared with `prepare-spec --spec <path> --resolved-only`. Tickets still to be built are `notDue`: nobody audits them, and the spec audit does not call what they will build a gap. If the audit ends BLOCKED (the reviewer cannot run), the checkpoint is BLOCKED: say why, go on with the other work, and it stays due.
+2. Run `schedule-checkpoint --spec <path> --audit <runDir>`. It records the audit and the tickets it disproved (`reopen`, each with its failed criteria), so that what waits for them pauses at once. `lane-busy` means a gate is open: wait. Recorded twice, the same audit is one checkpoint (`already`).
+3. When `reopen` lists tickets, call the Skill tool with `ticket-lifecycle` and follow it to apply that audit with `reopen-spec`. It unticks only the criteria that failed and takes each ticket to `ready-for-agent` with a new round budget. Commit those ticket files by name as `enhanced: reopen <ids>`. A ticket the audit reopened is reopened for its own failed criteria only: a ticket that a later one broke is repaired, and the later ticket is not touched unless its own criteria fail. A ticket that was `resolved` before pre-flight has no confirmed seams for a repair, so the plan goes stale (`plan-stale`): stop, say so, and tell the developer to pre-flight again.
+4. The audit's other `reasons` (a requirement no ticket covers, an interaction, an unverified criterion, an ambiguity) are the developer's. A gap reopens nothing and creates no ticket here: report it, and know that the final spec gate stays blocked until the developer settles it.
 
-The **reviewer budget** is the developer's limit on reviewer runs. Count each review you dispatch, whether an audit, one axis of a change review or a verification. When the budget is spent, start no ticket and no review round, and report the run as stopped by it.
+## 11. Repair a ticket a checkpoint disproved
 
-If the run is interrupted, `schedule-status` says where each ticket stands and the same command resumes it: an `implementing` ticket whose worktree holds committed work and nothing else goes to step 9, one still unfinished gets a fresh implementer in the same worktree (told to inspect its commits first), a `merging` ticket whose work is already in HEAD goes on to `schedule-merge-end`, and a `gating` ticket resumes its gate from its ledger. Start nothing again that the schedule records.
+For each ticket `schedule-status` shows `reopened` with `applied` true and the lane free, one at a time and only once every ticket it waits for has passed:
 
-## 11. Block a ticket on a decision
+1. Run `schedule-repair-begin --spec <path> --ticket <id>`. It takes the lane and prints `before` (the HEAD the repair begins from), the `failed` criteria, the `seams` the developer confirmed and the `checks`. `not-reopened` means the reopen is not applied, `blocker-not-passed` that a ticket it waits for must be repaired first, and `dirty-tree` that the reopened tickets are not committed.
+2. Run the gate yourself, in this conversation, on the integration branch: call the Skill tool with `review-and-resolve` and follow it for this ticket, with `before` as its base (a cumulative change review, as a repair), the seams and the checks. Its first round audits the ticket afresh, it dispatches fresh implementers for what fails, and it ends in COMPLETE, COMPLETE_WITH_WARNINGS, BLOCKED or FAILED. The repair commits land on the integration branch, which the lane holds for this ticket alone.
+3. When the gate resolved the ticket, commit its ticket file by name as `enhanced: resolve <id>`. A gate that did not review the repair from `before` leaves the ticket `unverified`, and what waits for it keeps waiting. BLOCKED or FAILED leaves it open, frees the lane, and keeps its dependants paused.
+
+A gate that needs something only the developer may give ends BLOCKED and stays so, as in step 9.
+
+## 12. The final spec gate
+
+Once every ticket has passed its own gate, `schedule-status` has `final.state` `due`. Nothing may be reported complete before this gate passes on the HEAD that stands:
+
+1. Call the Skill tool with `independent-review` and follow it for a spec audit of every ticket and the spec as a whole, prepared with `prepare-spec --spec <path>`, with no `--resolved-only`.
+2. Run `schedule-final --spec <path> --audit <runDir>`, with `--check <command>` for each check the developer named that the config and the plan do not carry. It refuses until every ticket passed its gate (`tickets-not-passed`) and an audit that leaves a ticket out (`audit-not-full`). It then judges the audit's freshness, a clean tree, the audit's own findings and the mandatory checks, which it runs itself and only once nothing else blocks. It ends in COMPLETE, COMPLETE_WITH_WARNINGS (an advisory gap, or a ticket that closed with warnings), BLOCKED or FAILED, with `reasons` and its reports (`FINAL.json`, `FINAL.md`) beside the audit.
+3. When the audit disproves a ticket, the gate is BLOCKED. Record that audit with `schedule-checkpoint`, and go on from step 10 (3) and step 11: repair it, then audit the whole spec again. When it is a gap, an unverified criterion or a failing check, it is the developer's to settle or repair: report it.
+4. Only `complete` in `schedule-status` says the spec is complete, and it stops being true as soon as HEAD moves. Mark no pull request ready: tell the developer that their draft may be marked ready only when `complete` is true, and that merging it is theirs.
+
+## 13. Clean up
+
+After a ticket passes, and at the end, run `schedule-cleanup --spec <path>`. It reads only, and lists under `remove` the worktrees and branches this run made whose ticket passed its own gate, whose work the run merged, and that are clean with every commit in HEAD, each with its `commands`. Run those commands, from the integration worktree, and nothing else: never `--force`, never `git branch -D`, never a worktree it does not list. `keep` lists what stays with the reason, blocked work above all, and `gone` what is removed already.
+
+## 14. Stop
+
+Stop when no implementer is running, the lane is free, `frontier` is empty, no checkpoint is due, no `reopened` ticket can be repaired and the final gate is `passed`, `blocked` or `not-due`. Read `schedule-status` once more and report its `report`:
+
+- the tickets **gated** (`passed`), each with the outcome of its gate, or "resolved before pre-flight"
+- the tickets **blocked** (`blocked`, `unverified` and `reopened`), each with `why` and `next`: the developer settles a question and pre-flights again, runs `implement-reviewed` on the ticket to spend more rounds, or repairs it
+- the tickets **pending** (`ready`, `implementing`, `pending`, `paused`), each with `next`, and for a paused one the ticket that pauses it
+- the last checkpoint, the state of the final gate with its `reasons`, and whether the spec is `complete`. Say plainly that it is complete only when `complete` is true
+- the worktrees and branches of blocked tickets: they are kept. Nothing was pushed, no pull request was marked ready, and none was merged
+
+A run that stops with tickets left is a partial run, and this report is its summary: it is the same whether the run finished or was cut short.
+
+The **reviewer budget** is the developer's limit on reviewer runs. Count each review you dispatch, whether an audit, one axis of a change review, a verification or a checkpoint's audit. When the budget is spent, start no ticket, no review round and no checkpoint, and report the run as stopped by it.
+
+If the run is interrupted, `schedule-status` says where each ticket stands and the same command resumes it, from the files and not from this conversation. An `implementing` ticket whose worktree holds committed work and nothing else goes to step 9, one still unfinished gets a fresh implementer in the same worktree (told to inspect its commits first), a `merging` ticket whose work is already in HEAD goes on to `schedule-merge-end`, a `gating` or `repairing` ticket resumes its gate from its ledger, a `reopened` ticket goes on from step 10 (3) or 11, and a checkpoint that was recorded is never recorded again. Start nothing again that the schedule records, make no commit twice, and create no ticket.
+
+## 15. Block a ticket on a decision
 
 When an implementer replies `BLOCKED`, a merge conflicts, or anything else surfaces that only the developer may settle, run `schedule-block --spec <path> --ticket <id> --question "<the question, in plain words>"`. It pauses the ticket's dependants and leaves unrelated tickets going. The worktree and branch stay. The developer's answer is a new pre-flight, which lifts the block. A ticket in its merge or its gate cannot be blocked this way: its gate decides.

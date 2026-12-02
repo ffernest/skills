@@ -136,6 +136,19 @@ export function uncommittedPaths(repo) {
     .filter((path) => !REVIEWS_AREA.test(path));
 }
 
+/** The worktrees git knows of, each with its path and the branch it has checked out (null when detached). */
+export function worktreePaths(repo) {
+  const listing = git(repo, ["worktree", "list", "--porcelain"], "git-failed", "git worktree list failed.");
+  return listing
+    .split("\n\n")
+    .filter(Boolean)
+    .map((block) => {
+      const lines = block.split("\n");
+      const field = (name) => lines.find((line) => line.startsWith(`${name} `))?.slice(name.length + 1) ?? null;
+      return { path: field("worktree"), branch: field("branch") };
+    });
+}
+
 /** What `root`'s HEAD names, or "unreadable" when its git data is gone. */
 export function headOf(root) {
   // Without this, git would answer for whatever repository encloses `root`.

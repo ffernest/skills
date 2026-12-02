@@ -55,7 +55,12 @@ export function ticketPaths(repo, featureDir) {
     .map((name) => join(featureDir, "issues", name));
 }
 
-export function prepareSpec({ spec, isolate = false }) {
+/**
+ * `resolvedOnly` is the audit of an integration checkpoint: only the tickets that
+ * are `resolved` are audited, and the open ones are named as not due, so that the
+ * spec-wide reviewer does not report work nobody has built yet as a gap.
+ */
+export function prepareSpec({ spec, isolate = false, "resolved-only": resolvedOnly = false }) {
   const pin = pinBase({ isolate });
   const { repo, targetSha, uncommitted } = pin;
   const located = locateSpec(repo, spec);
@@ -63,15 +68,23 @@ export function prepareSpec({ spec, isolate = false }) {
 
   const tickets = [];
   const skipped = [];
+  const notDue = [];
   for (const file of paths) {
     const { path, id } = locateTicket(repo, join(repo, file), process.cwd());
     const source = readTicket(join(repo, path));
+    const status = statusLine(source).status;
     // Closed as not planned: nothing of it is left to audit.
-    if (statusLine(source).status === STATUS.wontfix) skipped.push(id);
+    if (status === STATUS.wontfix) skipped.push(id);
+    else if (resolvedOnly && status !== STATUS.resolved) notDue.push({ id, path, bytes: Buffer.from(source) });
     else tickets.push({ id, path, source, bytes: Buffer.from(source), criteria: acceptanceCriteria(source) });
   }
   if (tickets.length === 0) {
-    throw new Blocked("no-tickets", `${located.featureDir}/issues has no ticket to audit.`);
+    throw new Blocked(
+      "no-tickets",
+      resolvedOnly
+        ? `${located.featureDir}/issues has no resolved ticket to audit.`
+        : `${located.featureDir}/issues has no ticket to audit.`,
+    );
   }
   const bare = tickets.filter(({ criteria }) => criteria.length === 0).map(({ id }) => id);
   if (bare.length > 0) {
@@ -117,6 +130,9 @@ export function prepareSpec({ spec, isolate = false }) {
       reportSchemaPath: schemaPath("spec-audit-report"),
       // Every file of the feature, closed tickets too: a proposal numbers from here.
       lastTicketNumber: lastNumber(repo, located.featureDir),
+      ...(resolvedOnly
+        ? { notDue: notDue.map(({ id, path, bytes }) => ({ id, ...pinDocument(repo, targetSha, path, run.runDir, bytes) })) }
+        : {}),
       tickets: pinned.map(({ id, pinned: document, blockedBy, criteria }) => ({
         id,
         ...document,
@@ -134,6 +150,7 @@ export function prepareSpec({ spec, isolate = false }) {
     targetSha,
     reviews,
     skipped,
+    ...(resolvedOnly ? { notDue: notDue.map(({ id }) => id) } : {}),
     reviewer: common.reviewer,
     excludedChanges: common.excludedChanges,
   };

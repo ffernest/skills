@@ -43,14 +43,17 @@
 //       ticket and the spec are still as the audit pinned them. If any moved,
 //       it blocks as stale-audit and changes nothing.
 //
-//   prepare-spec --spec <path> [--isolate]
+//   prepare-spec --spec <path> [--isolate] [--resolved-only]
 //       Pins the checked-out branch's HEAD, the spec and every ticket of its
 //       feature once, and prepares an acceptance audit of each ticket (AUDIT-001
 //       and on, one snapshot each) and one spec-wide audit, SPEC-AUDIT: the
 //       requirements no ticket covers, how the tickets interact and how the
 //       product works end to end. A wontfix ticket is left out and named under
-//       "skipped". The dirty-tree rule is prepare's. `run` and `record` take
-//       --review <reviewId>.
+//       "skipped". --resolved-only is an integration checkpoint's audit: only the
+//       resolved tickets are audited, and the others are named under "notDue" in
+//       the result and the spec-wide request, since their requirements are
+//       not built yet and are no gap. The dirty-tree rule is prepare's. `run` and
+//       `record` take --review <reviewId>.
 //   spec-status --run-dir <dir>
 //       Read only, once every review of a spec run is recorded: each ticket's
 //       result, the tickets a defect would reopen, their transitive dependants
@@ -187,6 +190,35 @@
 //       that nothing is guessed. Its transitive dependants pause and unrelated
 //       tickets continue. A pre-flight made afterwards is the developer's answer.
 //
+//   schedule-checkpoint --spec <path> --audit <run-dir>
+//       Records an integration checkpoint: a spec audit (prepare-spec, normally
+//       with --resolved-only) of a HEAD this branch holds, taken while the lane is
+//       free. Each ticket its own audit disproves is `reopened` from now on: it
+//       stops what waits for it, directly or through others, even while its status
+//       still says resolved. Run `reopen-spec` on the same audit to apply it to
+//       the tickets. Recording the same audit twice is one checkpoint. A checkpoint
+//       is due as `schedule-status` says, by the plan's frequency.
+//   schedule-repair-begin --spec <path> --ticket <id>
+//       Begins the repair of a reopened ticket whose reopen is applied and committed:
+//       takes the lane, records the HEAD the repair starts from, and prints the seams
+//       and the checks. The ticket's own gate, with that HEAD as its base, closes
+//       it. Refused while the lane is held (lane-busy), while a ticket it waits for
+//       has not passed (blocker-not-passed) and on a dirty tree.
+//   schedule-final --spec <path> --audit <run-dir> [--check <command>]...
+//       The final spec gate, once every ticket passed its own gate: a full spec
+//       audit (no ticket left out) of the HEAD that stands must be fresh and clean,
+//       the tree clean, and every mandatory check (config qualityGates, the plan's
+//       checks and each --check), which the CLI runs itself, must pass. COMPLETE,
+//       COMPLETE_WITH_WARNINGS, BLOCKED (exit 3) or FAILED (exit 1). Writes
+//       FINAL.json and FINAL.md beside the audit and records the verdict, which holds
+//       only for that HEAD. Approves nothing and changes no ticket.
+//   schedule-cleanup --spec <path>
+//       Read only. The worktrees and branches this run made, split into `remove`
+//       (the ticket passed its own gate, the run merged it, the worktree is clean on
+//       its own branch and every commit is in HEAD, with the git commands that
+//       remove it), `keep` (with the reasons: blocked work, uncommitted work,
+//       unmerged commits) and `gone`. Git is not written here.
+//
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
 // writes. A held lock blocks a command at once, as report-locked or
@@ -214,6 +246,7 @@ import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 import { preflight } from "./lib/preflight.mjs";
 import { planCheck, planWrite } from "./lib/run-plan.mjs";
+import { scheduleCheckpoint, scheduleCleanup, scheduleFinal, scheduleRepairBegin } from "./lib/checkpoint.mjs";
 import { scheduleBlock, scheduleMergeBegin, scheduleMergeEnd, scheduleStart, scheduleStatus } from "./lib/schedule.mjs";
 import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
 import { specClose, specRepairStatus } from "./lib/spec-repair.mjs";
@@ -230,7 +263,7 @@ const COMMANDS = {
     required: ["ticket", "base"],
     switches: ["isolate", "cumulative"],
   },
-  "prepare-spec": { handler: prepareSpec, required: ["spec"], switches: ["isolate"] },
+  "prepare-spec": { handler: prepareSpec, required: ["spec"], switches: ["isolate", "resolved-only"] },
   "spec-status": { handler: specStatus, required: ["run-dir"] },
   "reopen-spec": { handler: reopenSpec, required: ["run-dir"] },
   "create-ticket": { handler: createTicket, required: ["run-dir", "gap", "statement"] },
@@ -263,6 +296,10 @@ const COMMANDS = {
   "schedule-merge-begin": { handler: scheduleMergeBegin, required: ["spec", "ticket"] },
   "schedule-merge-end": { handler: scheduleMergeEnd, required: ["spec", "ticket"], switches: ["abort"] },
   "schedule-block": { handler: scheduleBlock, required: ["spec", "ticket", "question"] },
+  "schedule-checkpoint": { handler: scheduleCheckpoint, required: ["spec", "audit"] },
+  "schedule-repair-begin": { handler: scheduleRepairBegin, required: ["spec", "ticket"] },
+  "schedule-final": { handler: scheduleFinal, required: ["spec", "audit"], repeatable: ["check"] },
+  "schedule-cleanup": { handler: scheduleCleanup, required: ["spec"] },
 };
 
 function parse([name, ...rest]) {
