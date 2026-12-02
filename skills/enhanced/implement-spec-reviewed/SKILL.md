@@ -102,7 +102,7 @@ The helper keeps the schedule in `.scratch/<feature>/reviews/spec/schedule.json`
 - There is **one lane** for the integration branch. A merge takes it, the merged ticket's gate holds it, and that gate's close frees it. Merges, a gate's remediation commits and tracker writes therefore never run at the same time. Implementers work in their own worktrees, outside the lane, so they keep working while a gate runs.
 - A gate that ends BLOCKED or FAILED blocks its ticket and **pauses only the tickets that wait for it, directly or through others**. Unrelated tickets go on.
 
-Repeat, starting from `schedule-status`, until step 10:
+Repeat steps 8 and 9, beginning each pass with `schedule-status`, until step 10 says to stop.
 
 ## 8. Start implementers
 
@@ -118,11 +118,11 @@ For each ticket in `frontier`, do all of this, and start every one before you sp
 
 Pick a ticket whose implementer replied `DONE`, one at a time, and with the lane free:
 
-1. `schedule-merge-begin --spec <path> --ticket <id>`. `lane-busy` means another ticket's gate is open: finish that gate first. `dirty-tree` means a tracker write is not yet committed (step 5 below). `worktree-dirty` or `worktree-branch` means the implementer left something undone: send it back, with the same prompt, to finish.
+1. `schedule-merge-begin --spec <path> --ticket <id>`. `lane-busy` means another ticket's gate is open: finish that gate first. `dirty-tree` means a tracker write is not yet committed (item 5 of this step). `worktree-dirty` or `worktree-branch` means the implementer left something undone: send it back, with the same prompt, to finish.
 2. Merge its branch into the integration branch: `git merge --no-ff -m "Merge <id>" <branch>`. On a **conflict**, never resolve it: `git merge --abort`, then `schedule-merge-end --spec <path> --ticket <id> --abort`, then block the ticket as step 11 says, with the conflicting paths as the question.
 3. `schedule-merge-end --spec <path> --ticket <id>`. Its output holds `before` and `after`, the integration HEAD before and after the merge, now recorded in the run's reports. **`before` is the base of this ticket's gate.**
 4. **Run the gate yourself, in this conversation, on the merged HEAD.** A gate dispatches reviewers of its own, which an implementer subagent cannot do on most hosts, and the implementers you started keep working meanwhile. Call the Skill tool with `review-and-resolve` and follow it for this ticket, with the base `before`, the seams from the run plan and its `checks`. It runs the independent change review of **this ticket's merged diff alone** (from `before`, so no earlier ticket's work is in it), the acceptance audit against the merged HEAD, and bounded remediation, and ends in COMPLETE, COMPLETE_WITH_WARNINGS, BLOCKED or FAILED. Remediation commits land on the integration branch, which the lane holds for this ticket alone.
-5. Commit the tracker write by name, which frees the lane: when the gate resolved the ticket, its ticket file (the only writer of its status and ticks is `gate-close`), with the message `enhanced: resolve <id>`. A BLOCKED or FAILED gate leaves the ticket as it was and there is nothing to commit. Reports stay uncommitted, as in every other workflow here, and the helper ignores them when it checks the tree. Run `schedule-status` again: the lane is free, a ticket that passed has unblocked its dependants, and one that did not has paused them.
+5. Commit the tracker write by name, which frees the lane: when the gate resolved the ticket, its ticket file (the only writer of its status and ticks is `gate-close`), with the message `enhanced: resolve <id>`. A ticket whose gate did not review its merged diff from `before` is `unverified`, and its dependants wait. A BLOCKED or FAILED gate leaves the ticket as it was and there is nothing to commit. Reports stay uncommitted, as in every other workflow here, and the helper ignores them when it checks the tree. Run `schedule-status` again: the lane is free, a ticket that passed has unblocked its dependants, and one that did not has paused them.
 
 A gate that needs something only the developer may give (a waiver, a deferral, more rounds, a requirement settled) ends BLOCKED, and stays so. You record no approval: leave it for the developer's next session.
 

@@ -37,6 +37,7 @@ const time = (iso) => Date.parse(iso);
 const now = () => new Date().toISOString();
 
 const STATE = Object.freeze({
+  candidate: "candidate",
   passed: "passed",
   ready: "ready",
   pending: "pending",
@@ -85,6 +86,24 @@ function recordFor(schedule, id) {
   return record;
 }
 
+/**
+ * Why a gate that resolved the ticket did not review what it was meant to, or
+ * null. The rounds taken since the merge must have reviewed the merged diff from
+ * the HEAD recorded before it: the first with a change review when that diff is
+ * not empty, and every change review from that base, so no other ticket's work
+ * stands in for this one's.
+ */
+function misreviewed(ledger, merge) {
+  const rounds = ledger.rounds.filter((round) => time(round.ingestedAt) >= time(merge.endedAt));
+  if (rounds.length === 0) return "its gate took no review round after the merge";
+  const wrong = rounds.find(({ change }) => change && change.baseSha !== merge.before);
+  if (wrong) return `its round ${wrong.round} reviewed from ${wrong.change.baseSha}, not from ${merge.before}, where its merge began`;
+  if (merge.before !== merge.after && !rounds[0].change) {
+    return "its first round after the merge has no change review of the merged diff";
+  }
+  return null;
+}
+
 /** What each ticket is doing, and so which may start. Reads the ledgers; changes nothing. */
 function derive({ repo, tickets, plan, schedule }) {
   const planned = new Map(plan.tickets.map((ticket) => [ticket.id, ticket]));
@@ -94,7 +113,7 @@ function derive({ repo, tickets, plan, schedule }) {
   const own = (ticket) => {
     const { id, status, path } = ticket;
     const before = planned.get(id);
-    if (before.status === STATUS.resolved) return { state: STATE.passed, via: "resolved before pre-flight" };
+    if (before.status === STATUS.resolved) return { state: STATE.passed };
     if (before.status === STATUS.wontfix) return { state: STATE.blocked, why: "it is wontfix, so only the developer says what its dependants do" };
     const record = recordOf(schedule, id);
     const merge = record?.merge ?? null;
@@ -105,7 +124,11 @@ function derive({ repo, tickets, plan, schedule }) {
     const closed = ledger?.closed && time(ledger.closed.at) >= time(merge.endedAt) ? ledger.closed : null;
 
     if (status === STATUS.resolved) {
-      if (closed && resolves(closed.outcome)) return { state: STATE.passed, via: "its gate", gate, finalHead: closed.finalHead };
+      if (closed && resolves(closed.outcome)) {
+        const why = misreviewed(ledger, merge);
+        if (why) return { state: STATE.unverified, why: `the gate resolved it, but ${why}`, gate };
+        return { state: STATE.passed, gate, finalHead: closed.finalHead };
+      }
       return { state: STATE.unverified, why: "it is resolved, but not by a gate this run took: no ticket may be built on it" };
     }
     if (merge && !merge.endedAt) return { state: STATE.merging, merge: { before: merge.before, tip: merge.tip } };
@@ -123,13 +146,13 @@ function derive({ repo, tickets, plan, schedule }) {
     if (before.blocked !== undefined) return { state: STATE.blocked, why: before.blocked };
     if (status !== STATUS.readyForAgent) return { state: STATE.blocked, why: `status is ${status}` };
     if (record?.started) return { state: STATE.implementing, started: record.started };
-    return { state: "candidate" };
+    return { state: STATE.candidate };
   };
   for (const ticket of tickets) states.set(ticket.id, own(ticket));
 
   for (const { id, blockedBy } of tickets) {
     const mine = states.get(id);
-    if (mine.state !== "candidate") continue;
+    if (mine.state !== STATE.candidate) continue;
     const waitingFor = blockedBy.filter((blocker) => states.get(blocker).state !== STATE.passed);
     const pausedBy = [...blockersBehind(graph, id)].filter((behind) => STOPPED.has(states.get(behind).state));
     if (waitingFor.length === 0) states.set(id, { state: STATE.ready });
@@ -161,7 +184,7 @@ function context(spec) {
       `This schedule was begun on ${schedule.branch}, and ${branch} is checked out.`,
     );
   }
-  return { ...found, schedule: schedule ?? emptySchedule(found, branch), exists: schedule !== null, branch, head: targetSha };
+  return { ...found, schedule: schedule ?? emptySchedule(found, branch), branch, head: targetSha };
 }
 
 const view = (ctx) => {
@@ -195,11 +218,15 @@ const view = (ctx) => {
   };
 };
 
+const refuse = (reason, message, details = []) => {
+  throw new Blocked(reason, message, details);
+};
+
 /** Where the ticket is in the schedule, from an id or a path. */
 function ticketOf(ctx, ticket) {
   const wanted = basename(ticket, ".md");
   const found = ctx.tickets.find(({ id, path }) => id === ticket || id === wanted || path === ticket);
-  if (!found) throw new Blocked("unknown-ticket", `${ticket} is no ticket of ${ctx.located.path}.`);
+  if (!found) refuse("unknown-ticket", `${ticket} is no ticket of ${ctx.located.path}.`);
   return found.id;
 }
 
@@ -231,9 +258,9 @@ function assertWorktreeDirectory(repo, worktree) {
   const absolute = resolve(process.cwd(), worktree);
   const inside = relative(repo, absolute);
   if (inside === "" || (!inside.startsWith("..") && !isAbsolute(inside))) {
-    throw new Blocked("worktree-inside-repository", `${worktree} is inside the repository. Use a directory outside it.`);
+    refuse("worktree-inside-repository", `${worktree} is inside the repository. Use a directory outside it.`);
   }
-  if (existsSync(absolute)) throw new Blocked("worktree-exists", `${absolute} exists already.`);
+  if (existsSync(absolute)) refuse("worktree-exists", `${absolute} exists already.`);
   return absolute;
 }
 
@@ -246,10 +273,6 @@ const refExists = (repo, ref) => {
   }
 };
 
-const refuse = (reason, message, details = []) => {
-  throw new Blocked(reason, message, details);
-};
-
 const whyNot = (mine) => [
   `state: ${mine.state}`,
   ...(mine.why ? [mine.why] : []),
@@ -259,7 +282,12 @@ const whyNot = (mine) => [
 
 export function scheduleStart({ spec, ticket, worktree }) {
   return change({ spec, ticket }, ({ ctx, id, mine }) => {
-    if (mine.state !== STATE.ready) {
+    // A start whose worktree was never made (the git command failed) may be made again.
+    const unmade =
+      mine.state === STATE.implementing &&
+      headOf(mine.started.worktree) === "unreadable" &&
+      !refExists(ctx.repo, `refs/heads/${mine.started.branch}`);
+    if (mine.state !== STATE.ready && !unmade) {
       refuse("not-on-frontier", `${id} may not start: a ticket enters the frontier only when every ticket it waits for passed its gate.`, whyNot(mine));
     }
     const path = assertWorktreeDirectory(ctx.repo, worktree);

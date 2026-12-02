@@ -134,6 +134,14 @@ function gate(repo, id, base, result = "PASS") {
   return cli(repo, "gate-close", "--ticket", ticketPath(id));
 }
 
+/** A gate that skips the change review, or reviews from the wrong base, and still resolves the ticket. */
+function misreviewedGate(repo, id, { skipChange = false, base }) {
+  const audit = auditOf(repo, id);
+  const change = skipChange ? null : changeOf(repo, id, base);
+  ok(repo, "gate-round", "--ticket", ticketPath(id), "--audit", audit.runDir, ...(change ? ["--change", change.runDir] : []));
+  return cli(repo, "gate-close", "--ticket", ticketPath(id));
+}
+
 /** The tracker write a resolving gate leaves: the ticket file, committed by name. */
 function commitTicket(repo, id) {
   git(repo, "add", "--", ticketPath(id));
@@ -183,7 +191,11 @@ test("starting a ticket records its base and branch, and prints the worktree com
   assert.equal(readJson(join(repo, SCHEDULE)).tickets[0].started.baseSha, head);
   assert.equal(states(repo)["01-one"], "implementing");
   assert.deepEqual(status(repo).frontier, ["03-three"]);
-  // Starting it again is a second implementer for the same ticket.
+  // A start whose worktree was never made (the git command failed) may be made again.
+  const again = callOk(repo, "schedule-start", "01-one", "--worktree", newWorktree());
+  assert.equal(again.baseSha, head);
+  // Once the worktree exists, starting it again is a second implementer for the same ticket.
+  git(repo, ...again.create.split(" ").slice(1));
   blocked(call(repo, "schedule-start", "01-one", "--worktree", newWorktree()), "not-on-frontier");
 });
 
@@ -389,4 +401,21 @@ test("a schedule that is not one this CLI wrote is refused", () => {
   const repo = planned();
   write(repo, SCHEDULE, '{"schemaVersion": 1}');
   blocked(cli(repo, "schedule-status", ...spec), "schedule-invalid");
+});
+
+test("a gate that resolved a ticket without reviewing its merged diff does not unblock its dependants", () => {
+  for (const [name, options] of [
+    ["audit alone", () => ({ skipChange: true })],
+    ["a base before the merge", (repo, ended) => ({ base: git(repo, "rev-parse", `${ended.before}~1`) })],
+  ]) {
+    const repo = planned();
+    const one = implement(repo, "01-one");
+    const { ended } = merge(repo, "01-one", one.branch);
+    const closed = misreviewedGate(repo, "01-one", options(repo, ended));
+    assert.equal(closed.status, 0, `${name}: ${JSON.stringify(closed.json, null, 2)}`);
+    commitTicket(repo, "01-one");
+    assert.equal(states(repo)["01-one"], "unverified", name);
+    assert.match(status(repo).blocked[0].why, /the gate resolved it, but its (first round|round 1)/, name);
+    assert.deepEqual(status(repo).frontier, ["03-three"], `${name}: 02 must keep waiting`);
+  }
 });
