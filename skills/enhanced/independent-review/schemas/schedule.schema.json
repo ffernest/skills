@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Schedule of one implement-spec-reviewed run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "spec", "branch", "tickets"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "spec": { "type": "string", "minLength": 1 },
+    "branch": { "type": "string", "minLength": 1 },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ticket", "started", "merge", "blocked"],
+        "properties": {
+          "ticket": { "type": "string", "minLength": 1 },
+          "started": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["at", "baseSha", "branch", "worktree"],
+            "properties": {
+              "at": { "type": "string", "minLength": 1 },
+              "baseSha": { "type": "string", "minLength": 1 },
+              "branch": { "type": "string", "minLength": 1 },
+              "worktree": { "type": "string", "minLength": 1 }
+            }
+          },
+          "merge": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["beganAt", "before", "tip"],
+            "properties": {
+              "beganAt": { "type": "string", "minLength": 1 },
+              "before": { "type": "string", "minLength": 1 },
+              "tip": { "type": "string", "minLength": 1 },
+              "endedAt": { "type": "string", "minLength": 1 },
+              "after": { "type": "string", "minLength": 1 }
+            }
+          },
+          "blocked": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["at", "question"],
+            "properties": {
+              "at": { "type": "string", "minLength": 1 },
+              "question": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

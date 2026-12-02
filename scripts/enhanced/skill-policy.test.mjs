@@ -152,7 +152,33 @@ test("every gate and implement command a skill names is one the helper CLI has",
 test("the implement-spec-reviewed orchestrator calls only the supporting skills it needs", () => {
   const { text, userInvoked } = skills().find(({ name }) => name === "implement-spec-reviewed");
   assert.equal(userInvoked, true);
-  assert.deepEqual([...new Set(skillCalls(text))].sort(), ["domain-modeling", "independent-review"]);
+  assert.deepEqual(
+    [...new Set(skillCalls(text))].sort(),
+    ["domain-modeling", "independent-review", "review-and-resolve", "tdd"],
+  );
+});
+
+// The run is unattended and merges nothing, so the orchestrator carries no approval
+// command, never merges a pull request, and drives scheduling only through the helper.
+test("the implement-spec-reviewed orchestrator approves nothing and merges no pull request", () => {
+  const { text } = skills().find(({ name }) => name === "implement-spec-reviewed");
+  assert.doesNotMatch(text, /gate-approve|create-ticket --run-dir/);
+  assert.doesNotMatch(text, /gh pr (merge|ready)|git push/);
+  for (const command of ["schedule-status", "schedule-start", "schedule-merge-begin", "schedule-merge-end", "schedule-block"]) {
+    assert.match(text, new RegExp(`\`${command} --spec`));
+  }
+});
+
+test("every scheduling command a skill names is one the helper CLI has", () => {
+  const named = new Set(
+    skills().flatMap(({ text }) => [...text.matchAll(/`(schedule-[a-z-]+)[ `]/g)].map((m) => m[1])),
+  );
+  assert.deepEqual([...named].sort(), ["schedule-block", "schedule-merge-begin", "schedule-merge-end", "schedule-start", "schedule-status"]);
+  const unknown = [...named].filter((command) => {
+    const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
+    return /unknown command/.test(JSON.parse(stdout).message);
+  });
+  assert.deepEqual(unknown, []);
 });
 
 test("every pre-flight command a skill names is one the helper CLI has", () => {

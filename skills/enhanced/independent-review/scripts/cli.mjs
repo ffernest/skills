@@ -156,6 +156,37 @@
 //       pre-flight saw them, and refuses plan-missing, plan-invalid or
 //       plan-stale (details name what changed), so the run pre-flights again.
 //
+//   schedule-status --spec <path>
+//       Read only, from a valid run plan (plan-check's refusals apply). What each
+//       ticket of the spec is doing, derived from the plan, the schedule, the
+//       tickets and their gate ledgers: `frontier` (may start now), `implementing`,
+//       `merging`, `gating`, `passed`, `pending`, `paused` (a transitive blocker is
+//       stopped), `blocked` (a gate ended BLOCKED or FAILED, a decision surfaced
+//       mid-run, the plan or status blocks it) and `lane`. A ticket is on the
+//       frontier only when every blocker passed its own gate, which a ticket
+//       resolved by anything else does not.
+//   schedule-start --spec <path> --ticket <id> --worktree <dir>
+//       Records that a fresh implementer begins a frontier ticket (not-on-frontier
+//       otherwise) in a worktree outside the repository, from the current HEAD, on
+//       the branch enhanced/<feature>/<ticket>. Prints the git command that
+//       creates it, the plan's seams for the ticket, and the base. Git is not
+//       written here.
+//   schedule-merge-begin --spec <path> --ticket <id>
+//       Takes the one lane for merging the ticket's branch, and records the
+//       integration HEAD before the merge. The lane is held until the ticket's
+//       gate closes, so merges, remediation and tracker writes never run at once
+//       (lane-busy). Refuses a dirty tree, and a worktree that is dirty, on
+//       another branch or no longer holds its base.
+//   schedule-merge-end --spec <path> --ticket <id> [--abort]
+//       Records the integration HEAD after the merge, once the ticket's work is in
+//       it and the tree is clean, and prints the gate's base (the HEAD before the
+//       merge) and the merged HEAD. --abort gives the lane up after a merge that
+//       was abandoned and undone.
+//   schedule-block --spec <path> --ticket <id> --question <words>
+//       Blocks a ticket that met a decision which is not the run's to make, so
+//       that nothing is guessed. Its transitive dependants pause and unrelated
+//       tickets continue. A pre-flight made afterwards is the developer's answer.
+//
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
 // writes. A held lock blocks a command at once, as report-locked or
@@ -183,6 +214,7 @@ import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
 import { preflight } from "./lib/preflight.mjs";
 import { planCheck, planWrite } from "./lib/run-plan.mjs";
+import { scheduleBlock, scheduleMergeBegin, scheduleMergeEnd, scheduleStart, scheduleStatus } from "./lib/schedule.mjs";
 import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
 import { specClose, specRepairStatus } from "./lib/spec-repair.mjs";
 
@@ -226,6 +258,11 @@ const COMMANDS = {
   preflight: { handler: preflight, required: [], optional: ["spec", "ticket"] },
   "plan-write": { handler: planWrite, required: ["spec", "answers"] },
   "plan-check": { handler: planCheck, required: ["spec"] },
+  "schedule-status": { handler: scheduleStatus, required: ["spec"] },
+  "schedule-start": { handler: scheduleStart, required: ["spec", "ticket", "worktree"] },
+  "schedule-merge-begin": { handler: scheduleMergeBegin, required: ["spec", "ticket"] },
+  "schedule-merge-end": { handler: scheduleMergeEnd, required: ["spec", "ticket"], switches: ["abort"] },
+  "schedule-block": { handler: scheduleBlock, required: ["spec", "ticket", "question"] },
 };
 
 function parse([name, ...rest]) {

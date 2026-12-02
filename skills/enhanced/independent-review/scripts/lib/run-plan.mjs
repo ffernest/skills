@@ -196,7 +196,8 @@ function staleness(plan, { repo, located, tickets, config }) {
   return reasons;
 }
 
-export function planCheck({ spec }) {
+/** The plan of a spec, with the repository, feature and tickets it was checked against, or the refusal that says to pre-flight again. */
+export function validPlan(spec) {
   const repo = repositoryRoot(process.cwd());
   const { located, tickets } = loadFeature(repo, spec);
   const plan = readPlan(repo, located);
@@ -205,5 +206,10 @@ export function planCheck({ spec }) {
   if (reasons.length > 0) {
     throw new Blocked("plan-stale", "The run plan no longer matches the spec. Pre-flight again before any work starts.", reasons);
   }
+  return { repo, located, tickets, plan };
+}
+
+export function planCheck({ spec }) {
+  const { located, plan } = validPlan(spec);
   return { plan: planPath(located.featureDir), createdAt: plan.createdAt, tickets: plan.tickets, reviewers: plan.reviewers, reviewerBudget: plan.reviewerBudget, checkpoints: plan.checkpoints, checks: plan.checks };
 }

@@ -1,5 +1,5 @@
 interface:
   display_name: "Implement Spec Reviewed"
-  short_description: "Pre-flight a spec once and write a run plan for an unattended run"
+  short_description: "Pre-flight a spec once, then implement it unattended with a review gate per ticket"
 policy:
   allow_implicit_invocation: false
