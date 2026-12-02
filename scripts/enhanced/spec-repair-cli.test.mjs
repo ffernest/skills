@@ -369,3 +369,15 @@ test("reopening tickets in a spec gives each reopened ticket a new round budget,
   assert.equal(left("01-greet"), 1, "the reopened ticket");
   assert.equal(left("02-shout"), 0, "a ticket that was only reassessed keeps its rounds");
 });
+
+test("a check that edits the re-audited code stops the spec's close from completing", () => {
+  const repo = specRepo();
+  const baseline = reopened(repo, { ...ALL_PASS, "01-greet": [PASS, FAIL] });
+  repair(repo, "01-greet");
+  const again = audited(repo, ALL_PASS);
+
+  const result = close(repo, baseline, again, "f=$(git ls-files 'src/*.mjs' | head -1); echo '// edited by a check' >> \"$f\"");
+  assert.equal(result.status, 3, JSON.stringify(result.json, null, 2));
+  assert.equal(result.json.outcome, "BLOCKED");
+  assert.ok(reasons(result).includes("dirty-tree"));
+});

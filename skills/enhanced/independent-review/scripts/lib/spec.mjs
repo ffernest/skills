@@ -10,7 +10,7 @@ import { AUDIT_INSTRUCTIONS, SPEC_INSTRUCTIONS } from "./adapter.mjs";
 import { inline, list, unverifiedIds } from "./audit-report.mjs";
 import { withLock, writeAtomically } from "./files.mjs";
 import { freshBudget } from "./ledger.mjs";
-import { gitDirectory, pinHead } from "./git.mjs";
+import { gitDirectory, pinHead, uncommittedPaths } from "./git.mjs";
 import { decide, distinct, documentChange } from "./lifecycle.mjs";
 import { Blocked, UsageError } from "./outcome.mjs";
 import { pinBase, pinDocument, sharedRequest, createRun, writeReviews } from "./pinning.mjs";
@@ -422,6 +422,26 @@ export function requireFresh({ repository, wide, audits }, { ticketsToo = true }
       moved,
     );
   }
+}
+
+/**
+ * What the mandatory checks did to the audited tree, as close reasons. A check is a
+ * command: it can edit source, commit, or touch the spec or a ticket, and a verdict
+ * reached over code nobody audited is not a verdict. Empty when the tree is as audited.
+ */
+export function treeMovedByChecks(open) {
+  const reasons = [];
+  try {
+    requireFresh(open);
+  } catch (error) {
+    if (!(error instanceof Blocked) || error.reason !== "stale-audit") throw error;
+    reasons.push({ reason: "stale-audit", message: `A mandatory check moved the audited code or requirements. ${error.message}`, details: error.details });
+  }
+  const dirty = uncommittedPaths(open.repository);
+  if (dirty.length > 0) {
+    reasons.push({ reason: "dirty-tree", message: "A mandatory check left uncommitted changes, so the verdict is about code nobody audited.", details: dirty });
+  }
+  return reasons;
 }
 
 const trackerLock = (repository) => join(gitDirectory(repository), "enhanced-tracker.lock");

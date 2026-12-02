@@ -17,7 +17,7 @@ import { decide, distinct } from "./lifecycle.mjs";
 import { Blocked } from "./outcome.mjs";
 import { recordedReport } from "./record.mjs";
 import { jsonText } from "./run.mjs";
-import { assess, blockersBehind, openSpecRun, requireFresh } from "./spec.mjs";
+import { assess, blockersBehind, openSpecRun, requireFresh, treeMovedByChecks } from "./spec.mjs";
 import { STATUS, locateTicket, readTicket, statusLine } from "./ticket.mjs";
 
 const time = (iso) => Date.parse(iso);
@@ -247,6 +247,7 @@ export async function specClose({ "run-dir": runDir, audit: auditDir, check = []
   if (reasons.length === 0) {
     if (commands.length === 0) block("no-quality-gates", "No mandatory check is configured or named, so none passed.");
     for (const command of commands) checks.push(await runCheck(repository, command));
+    reasons.push(...treeMovedByChecks(final));
     const failed = checks.filter((c) => c.status === "failed");
     if (failed.length > 0) block("quality-gate-failed", "A mandatory check fails on the integrated HEAD.", failed.map((c) => `${c.command} (exit ${c.exitCode})`));
   }

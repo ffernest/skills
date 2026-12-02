@@ -547,3 +547,51 @@ test("a reopen that changes no status keeps the rounds already spent", () => {
   assert.deepEqual(again.status, { before: "ready-for-agent", after: "ready-for-agent" });
   assert.deepEqual([status(open).rounds, status(open).roundsLeft], [1, 0], "an open ticket is no reopen");
 });
+
+test("a check that edits the reviewed code cannot complete the ticket: the verdict would be about code nobody reviewed", () => {
+  const repo = repoWith();
+  round(repo, { audit: audit(repo) });
+
+  const { status: code, json } = close(repo, "echo '// edited by a check' >> src/greet.mjs");
+  assert.notEqual(code, 0, JSON.stringify(json, null, 2));
+  assert.equal(json.outcome, "BLOCKED");
+  assert.ok(json.reasons.some(({ reason, details }) => reason === "dirty-tree" && details.includes("src/greet.mjs")));
+  assert.equal(json.ticket.after, json.ticket.before);
+  assert.equal(read(repo, TICKET), OPEN_TICKET);
+});
+
+test("a check that commits moves HEAD off what was reviewed, so the ticket stays open", () => {
+  const repo = repoWith();
+  round(repo, { audit: audit(repo) });
+
+  const { json } = close(
+    repo,
+    "echo '// committed by a check' >> src/greet.mjs && git add -A && git -c user.name=x -c user.email=x@x commit -q -m sneaky",
+  );
+  assert.equal(json.outcome, "BLOCKED");
+  assert.ok(json.reasons.some(({ reason }) => reason === "head-moved"));
+  assert.equal(read(repo, TICKET), OPEN_TICKET);
+});
+
+test("the first round after a reopen is an audit alone, and later commits in that budget still need a change review", () => {
+  const repo = repoWith({}, RESOLVED_TICKET);
+  round(repo, { audit: audit(repo) });
+  ok(repo, "reopen", "--run-dir", audit(repo, () => failing()).runDir);
+  git(repo, "add", "--", TICKET);
+  git(repo, "commit", "--quiet", "-m", "reopen");
+
+  // The tracker commit moved HEAD since the old budget's last round, but nothing changed in the code:
+  // the prescribed first audit of the repair has no change diff to review.
+  const first = cli(repo, "gate-round", "--ticket", TICKET, "--audit", audit(repo, () => failing()).runDir);
+  assert.equal(first.status, 0, JSON.stringify(first.json, null, 2));
+
+  // Inside the new budget a remediation commit still needs its change review.
+  const key = status(repo).findings.find((f) => f.state === "OPEN").key;
+  const base = git(repo, "rev-parse", "HEAD");
+  accept(repo, key);
+  const fix = commit(repo, "attempt");
+  fixed(repo, key, fix);
+  const next = audit(repo, (request) => failing({ findings: [], verifications: verdicts(request, "NOT_FIXED") }));
+  blocked(cli(repo, "gate-round", "--ticket", TICKET, "--audit", next.runDir), "change-review-missing");
+  assert.ok(base);
+});

@@ -156,10 +156,13 @@ export function gateRound({ ticket, audit, change }) {
     }
     const previous = ledger.rounds.at(-1);
     // Code changed since the last review is a remediation diff, which only a change review judges.
-    if (previous && previous.targetSha !== targetSha && !changeRun) {
+    // Only a round of the current budget counts: a reopen starts a new one, and the audit-first
+    // repair it prescribes has no change diff, however far HEAD moved since the old budget.
+    const lastInBudget = ledger.rounds.slice(ledger.budgetFrom ?? 0).at(-1);
+    if (lastInBudget && lastInBudget.targetSha !== targetSha && !changeRun) {
       throw new Blocked(
         "change-review-missing",
-        `HEAD moved on from ${previous.targetSha}, so the new commits need a change review. ` +
+        `HEAD moved on from ${lastInBudget.targetSha}, so the new commits need a change review. ` +
           "Pass --change.",
       );
     }
@@ -491,14 +494,18 @@ export function gateClose({ ticket, check = [] }) {
     const ticketFile = join(repo, located.path);
     const ticketText = readTicket(ticketFile);
     const latestRound = ledger.rounds.at(-1) ?? null;
-    const { targetSha: head } = pinHead(repo);
-    const dirty = uncommittedPaths(repo).filter((p) => p !== located.path && p !== located.specPath);
-    const stale = latestRound ? movedRequirements(repo, located, latestRound, ticketText) : [];
+    // What the reviewed code and requirements are right now. Read again after the checks.
+    const treeNow = () => ({
+      head: pinHead(repo).targetSha,
+      dirty: uncommittedPaths(repo).filter((p) => p !== located.path && p !== located.specPath),
+      stale: latestRound ? movedRequirements(repo, located, latestRound, readTicket(ticketFile)) : [],
+    });
+    const { head: reviewedHead, dirty, stale } = treeNow();
     const commands = [...new Set([...(config.qualityGates ?? []), ...check])];
 
     const facts = {
       latest: latestRound && { targetSha: latestRound.targetSha, ...latestRound.audit },
-      head,
+      head: reviewedHead,
       dirty,
       stale,
       ticketStatus: statusLine(ticketText).status,
@@ -509,7 +516,11 @@ export function gateClose({ ticket, check = [] }) {
     // The checks need a tree that is the reviewed code, and work nothing else blocks.
     if (decide(facts).reasons.length === 0) {
       for (const command of commands) facts.checks.results.push(await runCheck(repo, command));
+      // A check is a command: it can edit source, commit, or touch the ticket. The verdict
+      // must be about the tree that was reviewed, so decide again over the tree as it is now.
+      Object.assign(facts, treeNow());
     }
+    const head = facts.head;
     const { outcome, reasons, nextAction } = decide(facts);
 
     const ticketState = { path: located.path, before: facts.ticketStatus, after: facts.ticketStatus, ticked: [] };

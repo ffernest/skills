@@ -24,7 +24,7 @@ import { changedFiles, isAncestor, resolveCommit, uncommittedPaths, worktreePath
 import { Blocked } from "./outcome.mjs";
 import { jsonText } from "./run.mjs";
 import { STATE, change, context, now, recordFor, refuse, view, whyNot } from "./schedule.mjs";
-import { assess, blockersBehind, openSpecRun, requireFresh } from "./spec.mjs";
+import { assess, blockersBehind, openSpecRun, requireFresh, treeMovedByChecks } from "./spec.mjs";
 import { auditResults } from "./spec-repair.mjs";
 import { STATUS } from "./ticket.mjs";
 
@@ -173,6 +173,7 @@ export async function scheduleFinal({ spec, audit: auditDir, check = [] }) {
   if (reasons.length === 0) {
     if (commands.length === 0) block("no-quality-gates", "No mandatory check is configured or named, so none passed.");
     for (const command of commands) checks.push(await runCheck(ctx.repo, command));
+    reasons.push(...treeMovedByChecks(open));
     const failed = checks.filter((c) => c.status === "failed");
     if (failed.length > 0) block("quality-gate-failed", "A mandatory check fails on the integrated HEAD.", failed.map((c) => `${c.command} (exit ${c.exitCode})`));
   }

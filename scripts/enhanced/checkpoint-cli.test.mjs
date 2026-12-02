@@ -478,3 +478,14 @@ test("a checkpoint refuses an audit that code has moved on from, since a ticket 
   blocked(refused, "stale-audit");
   assert.match(refused.json.details.join(" "), /src\/03-three\.mjs/);
 });
+
+test("a check that edits the audited code stops the final gate from completing the spec", () => {
+  const repo = finished();
+  const audit = specAuditOf(repo);
+  const result = final(repo, audit, "--check", "f=$(git ls-files 'src/*.mjs' | head -1); echo '// edited by a check' >> \"$f\"");
+  assert.notEqual(result.json.outcome, "COMPLETE", JSON.stringify(result.json, null, 2));
+  assert.equal(result.json.outcome, "BLOCKED");
+  assert.ok(result.json.reasons.some(({ reason }) => reason === "dirty-tree"));
+  assert.equal(status(repo).complete, false);
+  assert.notEqual(status(repo).final.state, "passed");
+});
