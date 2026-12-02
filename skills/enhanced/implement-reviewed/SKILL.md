@@ -30,11 +30,11 @@ Run `implement-status --ticket <path>`. Its `phase` says where to go, and `commi
 
 A resumed run reuses the `seams` and `checks` the user agreed, so ask nothing again.
 
-## 2. Check the status and the blockers
+## 2. Check the status, the blockers and the reviewer's authorisation
 
 The ticket must be `ready-for-agent`. `implement-begin` refuses any other status. Tell the user why: `resolved` is for `/review-resolve` to audit, `needs-info`, `needs-triage` and `ready-for-human` are theirs to settle.
 
-Read the ticket's `Blocked by` line. Each blocker is a ticket in the same `issues/` folder: run `ticket-status` on it. Every blocker must be `resolved`. When one is not, or the line does not name a ticket you can find, the run is **BLOCKED**: name the blocker and stop.
+Run `preflight --ticket <path>`, the pre-flight `implement-spec-reviewed` makes for every ticket of a spec. Every ticket this one waits for must be `resolved`. It is **BLOCKED**, and you name the reason and stop, when a blocker is not resolved (`blocker-not-resolved`), when the `Blocked by` line names a ticket that does not exist (`missing-dependency`) or the tickets wait for each other (`dependency-cycle`), or when the configured reviewer is an adapter that `authorizedAdapters` does not list (`reviewer-unauthorised`).
 
 ## 3. Check the reviewer can run, before any work
 

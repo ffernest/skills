@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The developer's answers to the pre-flight of implement-spec-reviewed",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tickets", "reviewers", "reviewerBudget", "checkpoints"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ticket"],
+        "properties": {
+          "ticket": { "type": "string", "minLength": 1 },
+          "seams": { "type": "string", "minLength": 1 },
+          "blocked": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "reviewers": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+    },
+    "reviewerBudget": { "type": "integer", "minimum": 1 },
+    "checkpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["end", "merges", "dependants"] },
+        "every": { "type": "integer", "minimum": 1 },
+        "threshold": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary", "outcome"],
+        "properties": {
+          "summary": { "type": "string", "minLength": 1 },
+          "outcome": { "enum": ["settled", "blocking"] },
+          "writtenTo": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 },
+          "ticket": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

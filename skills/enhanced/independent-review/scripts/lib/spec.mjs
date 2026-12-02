@@ -31,9 +31,9 @@ import {
 
 const WIDE = "SPEC-AUDIT";
 const auditId = (number) => `AUDIT-${String(number).padStart(3, "0")}`;
-const numberOf = (id) => Number(id.match(/^(\d+)-/)?.[1]);
+export const numberOf = (id) => Number(id.match(/^(\d+)-/)?.[1]);
 
-function locateSpec(repo, spec) {
+export function locateSpec(repo, spec) {
   const absolute = resolve(process.cwd(), spec);
   if (!existsSync(absolute) || !statSync(absolute).isFile()) {
     throw new Blocked("spec-not-found", `There is no spec file at ${spec}.`);
@@ -46,7 +46,7 @@ function locateSpec(repo, spec) {
 }
 
 /** The paths, relative to the repository, of a feature's ticket files, in order. */
-function ticketPaths(repo, featureDir) {
+export function ticketPaths(repo, featureDir) {
   const dir = join(repo, featureDir, "issues");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)

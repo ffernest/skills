@@ -148,3 +148,21 @@ test("every gate and implement command a skill names is one the helper CLI has",
   });
   assert.deepEqual(unknown, []);
 });
+
+test("the implement-spec-reviewed orchestrator calls only the supporting skills it needs", () => {
+  const { text, userInvoked } = skills().find(({ name }) => name === "implement-spec-reviewed");
+  assert.equal(userInvoked, true);
+  assert.deepEqual([...new Set(skillCalls(text))].sort(), ["domain-modeling", "independent-review"]);
+});
+
+test("every pre-flight command a skill names is one the helper CLI has", () => {
+  const named = new Set(
+    skills().flatMap(({ text }) => [...text.matchAll(/`(preflight|plan-write|plan-check)[ `]/g)].map((m) => m[1])),
+  );
+  assert.deepEqual([...named].sort(), ["plan-check", "plan-write", "preflight"]);
+  const unknown = [...named].filter((command) => {
+    const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8" });
+    return /unknown command/.test(JSON.parse(stdout).message);
+  });
+  assert.deepEqual(unknown, []);
+});

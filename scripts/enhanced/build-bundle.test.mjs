@@ -174,7 +174,7 @@ test("an output directory with content in it is refused and left alone", () => {
 // The build only catches a skill carrying one flag without the other. A skill
 // carrying neither looks model-invoked to it, so every downstream skill is named
 // here with the way it is meant to be reached.
-const USER_INVOKED = ["implement-reviewed", "review-resolve", "review-resolve-spec"];
+const USER_INVOKED = ["implement-reviewed", "implement-spec-reviewed", "review-resolve", "review-resolve-spec"];
 const MODEL_INVOKED = [
   "acceptance-audit",
   "change-review",

@@ -23,6 +23,7 @@ const ID = `${PLUGIN}@enhanced-skills`;
 const ORCHESTRATORS = [
   { name: "review-resolve", body: "`audit` and `reopen` leave source files as they are" },
   { name: "implement-reviewed", body: "You implement the ticket yourself" },
+  { name: "implement-spec-reviewed", body: "A run of a whole spec has three phases" },
   { name: "review-resolve-spec", body: "`spec-repair-status --run-dir <baseline runDir>`" },
 ];
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";

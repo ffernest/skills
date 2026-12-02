@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run plan of implement-spec-reviewed",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "createdAt",
+    "branch",
+    "headAtPreflight",
+    "spec",
+    "tickets",
+    "reviewers",
+    "configuredReviewer",
+    "reviewerBudget",
+    "checkpoints",
+    "checks",
+    "decisions"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "createdAt": { "type": "string", "minLength": 1 },
+    "branch": { "type": "string", "minLength": 1 },
+    "headAtPreflight": { "type": "string", "minLength": 1 },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256", "status"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "status": { "type": "string", "minLength": 1 },
+          "seams": { "type": "string", "minLength": 1 },
+          "blocked": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "reviewers": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+    },
+    "configuredReviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "model"],
+      "properties": {
+        "mode": { "enum": ["internal", "external-cli"] },
+        "model": { "type": "string", "minLength": 1 },
+        "adapter": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+      }
+    },
+    "reviewerBudget": { "type": "integer", "minimum": 1 },
+    "checkpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["end", "merges", "dependants"] },
+        "every": { "type": "integer", "minimum": 1 },
+        "threshold": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary", "outcome"],
+        "properties": {
+          "summary": { "type": "string", "minLength": 1 },
+          "outcome": { "enum": ["settled", "blocking"] },
+          "writtenTo": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 },
+          "ticket": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

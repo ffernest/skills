@@ -133,6 +133,29 @@
 //       what awaits an answer, and the phase the run is in: not-begun,
 //       implement, uncommitted, review, remediate, close or done.
 //
+//   preflight --spec <path> | --ticket <path>
+//       Read only. For a spec: lists every ticket with its status, blockers,
+//       criteria count and requirements hash, and refuses a graph that cannot be
+//       scheduled: dependency-cycle, missing-dependency (a blocker that is no
+//       ticket of the feature) or duplicate-ticket-number. For one ticket, the
+//       pre-flight `implement-reviewed` runs: only the tickets behind it are
+//       checked, every blocker must be resolved (blocker-not-resolved), and the
+//       configured reviewer must be authorised (reviewer-unauthorised).
+//   plan-write --spec <path> --answers <file>
+//       Writes the run plan of `implement-spec-reviewed`, from the developer's
+//       answers (schemas/run-plan-answers.schema.json), to
+//       .scratch/<feature>/reviews/spec/run-plan.json. It carries the confirmed
+//       seams per ticket, the tickets blocked by an open decision, the
+//       authorised reviewers, the reviewer budget, the checkpoint frequency and a
+//       hash of the spec and of each ticket's requirements (status value and
+//       checkboxes left out, since a run writes those). Refuses answers that
+//       leave a ready ticket without seams or a block (answers-invalid) and
+//       writes nothing. Never writes a ticket.
+//   plan-check --spec <path>
+//       Read only. Passes a plan whose spec, tickets and reviewer config are as
+//       pre-flight saw them, and refuses plan-missing, plan-invalid or
+//       plan-stale (details name what changed), so the run pre-flights again.
+//
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
 // writes. A held lock blocks a command at once, as report-locked or
@@ -158,6 +181,8 @@ import { Blocked, EXIT, UsageError } from "./lib/outcome.mjs";
 import { gateApprove, gateClose, gateDisposition, gateRound, gateStatus } from "./lib/gate.mjs";
 import { implementBegin, implementStatus } from "./lib/implement.mjs";
 import { reopen, ticketStatus } from "./lib/lifecycle.mjs";
+import { preflight } from "./lib/preflight.mjs";
+import { planCheck, planWrite } from "./lib/run-plan.mjs";
 import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
 import { specClose, specRepairStatus } from "./lib/spec-repair.mjs";
 
@@ -198,6 +223,9 @@ const COMMANDS = {
   "gate-close": { handler: gateClose, required: ["ticket"], repeatable: ["check"] },
   "implement-begin": { handler: implementBegin, required: ["ticket", "seams"], repeatable: ["check"] },
   "implement-status": { handler: implementStatus, required: ["ticket"] },
+  preflight: { handler: preflight, required: [], optional: ["spec", "ticket"] },
+  "plan-write": { handler: planWrite, required: ["spec", "answers"] },
+  "plan-check": { handler: planCheck, required: ["spec"] },
 };
 
 function parse([name, ...rest]) {
