@@ -595,3 +595,16 @@ test("the first round after a reopen is an audit alone, and later commits in tha
   blocked(cli(repo, "gate-round", "--ticket", TICKET, "--audit", next.runDir), "change-review-missing");
   assert.ok(base);
 });
+
+test("a ticket closed as not planned while the checks run is not resolved over, and its criterion is not ticked", () => {
+  const repo = repoWith();
+  round(repo, { audit: audit(repo) });
+
+  const { json } = close(
+    repo,
+    `node -e "const fs = require('fs'); const p = process.argv[1]; fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('ready-for-agent', 'wontfix'))" ${TICKET}`,
+  );
+  assert.equal(json.outcome, "BLOCKED", JSON.stringify(json, null, 2));
+  assert.ok(json.reasons.some(({ reason }) => reason === "ticket-wontfix"));
+  assert.equal(read(repo, TICKET), OPEN_TICKET.replace("ready-for-agent", "wontfix"));
+});

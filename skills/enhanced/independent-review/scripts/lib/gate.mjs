@@ -448,6 +448,10 @@ function resolveTicket(repo, located, round) {
     if (moved.length > 0) {
       throw new Blocked(FRESH_REASON, "The requirements moved while closing. No ticket was changed.", moved);
     }
+    // Last look, under the lock and before the write: only the user closes a ticket as not planned.
+    if (statusLine(source).status === "wontfix") {
+      throw new Blocked("ticket-wontfix", "The ticket was closed as not planned while closing. No ticket was changed.");
+    }
     const ticked = criteriaItems(source)
       .filter((c) => !c.ticked && passed.includes(c.id))
       .map((c) => c.id);
@@ -492,15 +496,15 @@ export function gateClose({ ticket, check = [] }) {
   return withLedger({ ticket }, async ({ repo, located, ledger }) => {
     const config = loadConfig(repo);
     const ticketFile = join(repo, located.path);
-    const ticketText = readTicket(ticketFile);
     const latestRound = ledger.rounds.at(-1) ?? null;
-    // What the reviewed code and requirements are right now. Read again after the checks.
+    // What the reviewed code, requirements and ticket status are right now. Read again after the checks.
     const treeNow = () => ({
+      ticketStatus: statusLine(readTicket(ticketFile)).status,
       head: pinHead(repo).targetSha,
       dirty: uncommittedPaths(repo).filter((p) => p !== located.path && p !== located.specPath),
       stale: latestRound ? movedRequirements(repo, located, latestRound, readTicket(ticketFile)) : [],
     });
-    const { head: reviewedHead, dirty, stale } = treeNow();
+    const { head: reviewedHead, dirty, stale, ticketStatus } = treeNow();
     const commands = [...new Set([...(config.qualityGates ?? []), ...check])];
 
     const facts = {
@@ -508,7 +512,7 @@ export function gateClose({ ticket, check = [] }) {
       head: reviewedHead,
       dirty,
       stale,
-      ticketStatus: statusLine(ticketText).status,
+      ticketStatus,
       findings: ledger.findings,
       roundsLeft: roundsLeft(ledger),
       checks: { requested: commands.length, results: [] },
