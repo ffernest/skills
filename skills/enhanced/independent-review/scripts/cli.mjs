@@ -219,6 +219,31 @@
 //       remove it), `keep` (with the reasons: blocked work, uncommitted work,
 //       unmerged commits) and `gone`. Git is not written here.
 //
+//   config-show
+//       Read only. The reviewer config as it stands (`exists`, `valid`, `errors`,
+//       `config`, `uncommitted`) and the adapters that can be chosen, with whether
+//       setup can verify each. An invalid config is shown, not refused.
+//   config-write [--mode internal|external-cli] [--model <id>] [--adapter <id>]
+//                [--timeout-seconds <n>] [--round-budget <n>]
+//                [--quality-gate <command>]... [--authorize] [--revoke <id>]...
+//                [--replace-invalid] [--probe-timeout-seconds <n>]
+//       Writes docs/agents/review-config.json in place, changing only what was
+//       asked: a rerun keeps every other setting, and the same answers rewrite the
+//       same bytes (`changed` false). --mode and --model may be left out once a
+//       valid config exists. The config must validate against its schema, and an
+//       external-cli reviewer must be in authorizedAdapters (--authorize adds the
+//       adapter: the user's consent, so only a user-invoked skill passes it) and
+//       is then verified before anything is written: its program installed
+//       (reviewer-missing), logged in (reviewer-not-logged-in), serving the model
+//       (model-unavailable, model-mismatch) and answering in time
+//       (reviewer-timeout). A refusal leaves the config as it was. An invalid
+//       existing config is left alone (config-invalid) unless --replace-invalid.
+//       Prints `uncommitted`: reviews refuse a dirty tree, so the config is
+//       committed by the user.
+//   reviewer-check [--probe-timeout-seconds <n>]
+//       Verifies the configured reviewer as config-write does, and changes
+//       nothing. An internal reviewer cannot be checked from here (`checked` false).
+//
 // Reports and tickets are replaced atomically. `run` and `record` lock their
 // review for as long as they last, and `reopen` locks the tracker while it
 // writes. A held lock blocks a command at once, as report-locked or
@@ -248,6 +273,7 @@ import { preflight } from "./lib/preflight.mjs";
 import { planCheck, planWrite } from "./lib/run-plan.mjs";
 import { scheduleCheckpoint, scheduleCleanup, scheduleFinal, scheduleRepairBegin } from "./lib/checkpoint.mjs";
 import { scheduleBlock, scheduleMergeBegin, scheduleMergeEnd, scheduleStart, scheduleStatus } from "./lib/schedule.mjs";
+import { configShow, configWrite, reviewerCheck } from "./lib/setup.mjs";
 import { createTicket, prepareSpec, reopenSpec, specStatus } from "./lib/spec.mjs";
 import { specClose, specRepairStatus } from "./lib/spec-repair.mjs";
 
@@ -300,6 +326,23 @@ const COMMANDS = {
   "schedule-repair-begin": { handler: scheduleRepairBegin, required: ["spec", "ticket"] },
   "schedule-final": { handler: scheduleFinal, required: ["spec", "audit"], repeatable: ["check"] },
   "schedule-cleanup": { handler: scheduleCleanup, required: ["spec"] },
+  "config-show": { handler: configShow, required: [], optional: ["adapters-dir"] },
+  "config-write": {
+    handler: configWrite,
+    required: [],
+    optional: [
+      "mode",
+      "model",
+      "adapter",
+      "timeout-seconds",
+      "round-budget",
+      "probe-timeout-seconds",
+      "adapters-dir",
+    ],
+    switches: ["authorize", "replace-invalid"],
+    repeatable: ["quality-gate", "revoke"],
+  },
+  "reviewer-check": { handler: reviewerCheck, required: [], optional: ["probe-timeout-seconds", "adapters-dir"] },
 };
 
 function parse([name, ...rest]) {

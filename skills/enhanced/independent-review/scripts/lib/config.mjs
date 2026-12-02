@@ -6,27 +6,43 @@ import { schemaErrors } from "./schema.mjs";
 
 export const CONFIG_PATH = "docs/agents/review-config.json";
 
-export function loadConfig(repo) {
-  const path = join(repo, CONFIG_PATH);
-  if (!existsSync(path)) {
-    throw new Blocked("config-missing", `No reviewer is configured. ${CONFIG_PATH} is missing.`);
+/** Every way `config` is not a reviewer config: the schema's, and the rules it cannot say. */
+export function configErrors(config) {
+  const errors = schemaErrors("review-config", config);
+  if (errors.length > 0) return errors;
+  const { mode, adapter, timeoutSeconds } = config.reviewer;
+  if ((mode === "external-cli") !== (adapter !== undefined)) {
+    errors.push("reviewer.adapter is required by external-cli mode and allowed by no other");
+  } else if (mode !== "external-cli" && timeoutSeconds !== undefined) {
+    errors.push("reviewer.timeoutSeconds is enforced only in external-cli mode");
   }
-  const invalid = (details) =>
-    new Blocked("config-invalid", `${CONFIG_PATH} is not a valid reviewer config.`, details);
+  return errors;
+}
+
+/**
+ * What the config file holds, without refusing anything: `exists`, the parsed
+ * `config` (null when it is missing or unreadable) and the `errors` that make it
+ * invalid. A config is valid when it exists and has no error.
+ */
+export function readConfig(repo) {
+  const path = join(repo, CONFIG_PATH);
+  if (!existsSync(path)) return { path, exists: false, config: null, errors: [] };
   let config;
   try {
     config = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw invalid([error.message]);
+    return { path, exists: true, config: null, errors: [error.message] };
   }
-  const errors = schemaErrors("review-config", config);
-  if (errors.length > 0) throw invalid(errors);
-  const { mode, adapter, timeoutSeconds } = config.reviewer;
-  if ((mode === "external-cli") !== (adapter !== undefined)) {
-    throw invalid(["reviewer.adapter is required by external-cli mode and allowed by no other"]);
+  return { path, exists: true, config, errors: configErrors(config) };
+}
+
+export function loadConfig(repo) {
+  const { exists, config, errors } = readConfig(repo);
+  if (!exists) {
+    throw new Blocked("config-missing", `No reviewer is configured. ${CONFIG_PATH} is missing.`);
   }
-  if (mode !== "external-cli" && timeoutSeconds !== undefined) {
-    throw invalid(["reviewer.timeoutSeconds is enforced only in external-cli mode"]);
+  if (errors.length > 0) {
+    throw new Blocked("config-invalid", `${CONFIG_PATH} is not a valid reviewer config.`, errors);
   }
   return config;
 }

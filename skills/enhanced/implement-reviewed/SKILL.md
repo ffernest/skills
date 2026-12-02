@@ -38,7 +38,7 @@ Run `preflight --ticket <path>`, the pre-flight `implement-spec-reviewed` makes 
 
 ## 3. Check the reviewer can run, before any work
 
-Call the Skill tool with `independent-review` and follow it for the reviewer config (`docs/agents/review-config.json`). With no config, show the user both shapes and let them choose. Then, before you write any code:
+Call the Skill tool with `independent-review` and follow it for the reviewer config (`docs/agents/review-config.json`). With no config, tell the user to run `/setup-enhanced-workflows`, and stop: it takes their choices and verifies the reviewer before it writes the config. Then, before you write any code:
 
 - `internal`: your host's subagent tool must select the configured model and start a **fresh context window** (in Claude Code a `general-purpose` subagent, which starts empty, since a `fork` inherits this conversation, and in Codex `fork_turns: "none"` on a v2 `spawn_agent`). If it cannot, the run is **BLOCKED** now: tell the user which of the two is missing. Do not review your own work instead, and do not choose another model.
 - `external-cli`: the adapter must be in `authorizedAdapters` and its program on the `PATH`. Whether it is logged in only shows when the first review runs. The commits stay, and the same command resumes the run.

@@ -25,5 +25,25 @@
     "{requirements}"
   ],
   "parser": "claude-result",
-  "modelPattern": "^claude-[a-z]+(-[0-9]+)+$"
+  "modelPattern": "^claude-[a-z]+(-[0-9]+)+$",
+  "probe": {
+    "argv": [
+      "claude",
+      "-p",
+      "Reply with the single word OK.",
+      "--model",
+      "{model}",
+      "--output-format",
+      "json",
+      "--permission-mode",
+      "dontAsk",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "user"
+    ],
+    "parser": "claude-result"
+  }
 }

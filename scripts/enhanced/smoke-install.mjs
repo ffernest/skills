@@ -25,6 +25,7 @@ const ORCHESTRATORS = [
   { name: "implement-reviewed", body: "You implement the ticket yourself" },
   { name: "implement-spec-reviewed", body: "A run of a whole spec has three phases" },
   { name: "review-resolve-spec", body: "`spec-repair-status --run-dir <baseline runDir>`" },
+  { name: "setup-enhanced-workflows", body: "This is a prompt-driven skill around a deterministic helper." },
 ];
 const CLI = "skills/enhanced/independent-review/scripts/cli.mjs";
 const TIMEOUT_MS = 120_000;

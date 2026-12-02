@@ -11,7 +11,14 @@ const SCRIPT = `
 const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { dirname, join } = require("node:path");
 const args = process.argv.slice(2);
-const schemaPath = args[args.indexOf("--output-schema") + 1];
+// The login subcommand says by its exit status whether anyone is logged in.
+if (args[0] === "login") {
+  const { loginExit } = JSON.parse(readFileSync(join(__dirname, "plan.json"), "utf8"));
+  appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd() }) + "\\n");
+  process.stdout.write(loginExit === 0 ? "Logged in using ChatGPT\\n" : "Not logged in\\n");
+  process.exit(loginExit);
+}
+const schemaPath = args.includes("--output-schema") ? args[args.indexOf("--output-schema") + 1] : null;
 const schemaText = schemaPath ? readFileSync(schemaPath, "utf8") : null;
 appendFileSync(
   join(__dirname, "calls.jsonl"),
@@ -43,7 +50,9 @@ for (const [path, text] of Object.entries(writes)) {
 // The final message goes to the -o file. Stdout is only interim chatter here,
 // which a reader of stdout would take for the report.
 const earlierCalls = readFileSync(join(__dirname, "calls.jsonl"), "utf8").split("\\n").filter(Boolean).length - 1;
-if (message !== null && !(firstCallOnly && earlierCalls > 0)) writeFileSync(args[args.indexOf("-o") + 1], message);
+if (args.includes("-o") && message !== null && !(firstCallOnly && earlierCalls > 0)) {
+  writeFileSync(args[args.indexOf("-o") + 1], message);
+}
 process.stderr.write(stderr);
 process.stdout.write(JSON.stringify({ interim: "I am about to answer" }) + "\\n");
 process.exitCode = exit;
@@ -52,13 +61,22 @@ if (hang) setInterval(() => {}, 1000);
 
 /**
  * A `codex` that writes `message`, its final message (null: none), to the `-o` file, after writing `writes`
- * ({path: text}) in its working directory. `calls()` lists each call as
- * {args, cwd, schema}. `run` runs the CLI with this `codex` first on PATH.
+ * ({path: text}) in its working directory. `loginExit` is what `codex login status`
+ * exits with. `calls()` lists each call as {args, cwd, schema}. `run` runs the CLI
+ * with this `codex` first on PATH, and `env` is that PATH for any other command.
  */
-export function fakeCodex({ message = "", firstCallOnly = false, stderr = "", exit = 0, hang = false, writes = {} } = {}) {
+export function fakeCodex({
+  message = "",
+  firstCallOnly = false,
+  stderr = "",
+  exit = 0,
+  hang = false,
+  writes = {},
+  loginExit = 0,
+} = {}) {
   const dir = tempDir();
   const text = message === null || typeof message === "string" ? message : JSON.stringify(message);
-  writeFileSync(join(dir, "plan.json"), JSON.stringify({ message: text, firstCallOnly, stderr, exit, hang, writes }));
+  writeFileSync(join(dir, "plan.json"), JSON.stringify({ message: text, firstCallOnly, stderr, exit, hang, writes, loginExit }));
   writeFileSync(join(dir, "codex"), `#!${process.execPath}\n${SCRIPT}`);
   chmodSync(join(dir, "codex"), 0o755);
   const calls = () => {
@@ -75,5 +93,5 @@ export function fakeCodex({ message = "", firstCallOnly = false, stderr = "", ex
     const args = ["run", "--run-dir", prepared.runDir, ...(review ? ["--review", review] : [])];
     return cliWith(env, repo, ...args);
   };
-  return { calls, run };
+  return { calls, run, env };
 }

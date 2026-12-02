@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,8 @@ function skills() {
     });
 }
 
-const APPROVAL = /gate-approve|create-ticket/;
+// Consent to send the code through an adapter is the user's too: config-write carries it.
+const APPROVAL = /gate-approve|create-ticket|config-write/;
 
 test("no model-invoked skill carries an approval command", () => {
   const offenders = skills()
@@ -56,6 +58,15 @@ test("the user-invoked review-resolve-spec asks before it creates a ticket", () 
   const { text, userInvoked } = skills().find((skill) => skill.name === "review-resolve-spec");
   assert.equal(userInvoked, true);
   assert.match(text, /create-ticket --run-dir[^\n]*--statement/);
+});
+
+// The user's consent to send this repository's code to an external provider is
+// recorded by the setup skill alone, and only on the user's yes.
+test("the user-invoked setup-enhanced-workflows asks for consent before it authorises an adapter", () => {
+  const { text, userInvoked } = skills().find((skill) => skill.name === "setup-enhanced-workflows");
+  assert.equal(userInvoked, true);
+  assert.match(text, /config-write --mode external-cli[^\n]*--authorize/);
+  assert.match(text, /only on the user's yes/);
 });
 
 test("the loop's skill tells the model it approves nothing", () => {
@@ -147,6 +158,26 @@ test("every gate and implement command a skill names is one the helper CLI has",
     return /unknown command/.test(JSON.parse(stdout).message);
   });
   assert.deepEqual(unknown, []);
+});
+
+test("every setup command the setup skill names is one the helper CLI has", () => {
+  const { text } = skills().find(({ name }) => name === "setup-enhanced-workflows");
+  const named = new Set([...text.matchAll(/(?:^|`)(config-show|config-write|reviewer-check)[ `]/gm)].map((m) => m[1]));
+  assert.deepEqual([...named].sort(), ["config-show", "config-write", "reviewer-check"]);
+  const unknown = [...named].filter((command) => {
+    // Outside any repository, so a known command is refused before it reads or writes anything.
+    const { stdout } = spawnSync(process.execPath, [CLI, command], { encoding: "utf8", cwd: tmpdir() });
+    return /unknown command/.test(JSON.parse(stdout).message ?? "");
+  });
+  assert.deepEqual(unknown, []);
+});
+
+test("the setup skill calls only independent-review, leaves the upstream setup alone and commits nothing", () => {
+  const { text } = skills().find(({ name }) => name === "setup-enhanced-workflows");
+  assert.deepEqual([...new Set(skillCalls(text))], ["independent-review"]);
+  assert.match(text, /\/setup-matt-pocock-skills/);
+  assert.match(text, /commit nothing/);
+  assert.match(text, /fresh context window/);
 });
 
 test("the implement-spec-reviewed orchestrator calls only the supporting skills it needs", () => {

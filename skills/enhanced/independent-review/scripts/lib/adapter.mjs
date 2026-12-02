@@ -5,7 +5,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Blocked } from "./outcome.mjs";
-import { PARSERS } from "./parsers.mjs";
+import { PARSERS, PROBES } from "./parsers.mjs";
 import { runProcess } from "./process.mjs";
 import { schemaErrors } from "./schema.mjs";
 
@@ -47,6 +47,9 @@ export function loadAdapter(adaptersDir, id) {
   if (errors.length === 0 && !definition.argv[0]) errors.push("adapter.argv names no program");
   if (errors.length === 0 && !Object.hasOwn(PARSERS, definition.parser ?? DEFAULT_PARSER)) {
     errors.push(`adapter.parser must be one of ${Object.keys(PARSERS).join(", ")}`);
+  }
+  if (errors.length === 0 && definition.probe && !Object.hasOwn(PROBES, definition.probe.parser)) {
+    errors.push(`adapter.probe.parser must be one of ${Object.keys(PROBES).join(", ")}`);
   }
   // The file is named in the argv or nothing writes it, and a file nobody reads is no reply.
   if (errors.length === 0) {

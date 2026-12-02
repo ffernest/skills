@@ -38,7 +38,7 @@ There are two shipped adapters.
 
 `codex-exec` is the route to a reviewer that is not a Claude model. It needs `codex` on the `PATH` and logged in, and takes whatever model ID `codex exec` does (such as `gpt-6-luna`). It runs read-only and ephemeral, so its commands cannot write or reach the network, and a criterion that needs either comes back `UNVERIFIED`. The CLI still rejects a report when the repository or the snapshot changed. Its model is only ever `requested-unverified`: the host reports none, and a live run's reviewer self-reported a different model than the one requested. Say so whenever you name the model.
 
-When the config is missing, show the user both shapes and let them choose the mode and model, and for `external-cli` whether to authorise the adapter.
+When the config is missing or invalid, tell the user to run `/setup-enhanced-workflows`. It asks for the mode, adapter and model, takes the user's consent to authorise an adapter, and verifies the reviewer before it writes. Do not write the file yourself.
 
 ## Run one review
 

@@ -29,7 +29,7 @@ Each is the developer's to fix in the tickets. Name the tickets and stop. Do not
 
 ## 2. Check the reviewer can run
 
-Call the Skill tool with `independent-review` and follow it for the reviewer config (`docs/agents/review-config.json`). With no config, show the developer both shapes and let them choose. Then, before any question:
+Call the Skill tool with `independent-review` and follow it for the reviewer config (`docs/agents/review-config.json`). With no config, tell the developer to run `/setup-enhanced-workflows`, and stop: it takes their choices and verifies the reviewer before it writes the config. Then, before any question:
 
 - `internal`: your host's subagent tool must select the configured model and start a **fresh context window** (in Claude Code a `general-purpose` subagent, which starts empty, since a `fork` inherits this conversation, and in Codex `fork_turns: "none"` on a v2 `spawn_agent`). If it cannot, the run is **BLOCKED** now: say which of the two is missing. Do not review your own work instead, and do not choose another model.
 - `external-cli`: its program must be on the `PATH`, and its adapter must be in `authorizedAdapters`. Whether it is logged in only shows when the first review runs.

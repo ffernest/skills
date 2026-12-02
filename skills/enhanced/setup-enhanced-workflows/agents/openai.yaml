@@ -1,0 +1,5 @@
+interface:
+  display_name: "Setup Enhanced Workflows"
+  short_description: "Configure and verify the independent reviewer for this repo"
+policy:
+  allow_implicit_invocation: false

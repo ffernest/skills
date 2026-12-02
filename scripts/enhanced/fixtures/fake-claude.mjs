@@ -13,8 +13,11 @@ const { dirname, join } = require("node:path");
 const args = process.argv.slice(2);
 appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify({ args, cwd: process.cwd() }) + "\\n");
 try {
-  const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
-  if (schema.$schema) throw new Error('no schema with key or ref "' + schema.$schema + '"');
+  // A probe asks for no structured output, so it has no schema to check.
+  if (args.includes("--json-schema")) {
+    const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
+    if (schema.$schema) throw new Error('no schema with key or ref "' + schema.$schema + '"');
+  }
 } catch (error) {
   process.stderr.write("Error: --json-schema is not valid: " + error.message + "\\n");
   process.exit(1);
@@ -73,5 +76,28 @@ export function fakeClaude({ stdout = "", stderr = "", exit = 0, hang = false, w
     const args = ["run", "--run-dir", prepared.runDir, ...(review ? ["--review", review] : [])];
     return cliPath ? cliAtWith(cliPath, env, repo, ...args) : cliWith(env, repo, ...args);
   };
-  return { calls, run };
+  return { calls, run, env };
 }
+
+/** What a probe (a one-word question, no tools) gets back from a host that `model` serves. */
+export const probeEnvelope = (model) => envelope(model, undefined, { result: "OK", structured_output: undefined });
+
+/** What `claude -p` prints when it is not logged in: a result that is an error, and no model billed. */
+export const notLoggedIn = () => ({
+  type: "result",
+  subtype: "success",
+  is_error: true,
+  api_error_status: null,
+  result: "Not logged in \u00b7 Please run /login",
+  modelUsage: {},
+});
+
+/** What it prints for a model that does not exist or that the account cannot use. */
+export const unknownModel = (model) => ({
+  type: "result",
+  subtype: "success",
+  is_error: true,
+  api_error_status: 404,
+  result: `There's an issue with the selected model (${model}). It may not exist or you may not have access to it.`,
+  modelUsage: {},
+});
