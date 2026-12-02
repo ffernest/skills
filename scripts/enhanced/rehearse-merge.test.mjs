@@ -31,6 +31,7 @@ test("a newer upstream merges cleanly, keeps both parents, and leaves the reposi
   assert.equal(status, 0, JSON.stringify(report));
   assert.equal(report.ok, true);
   assert.equal(report.alreadyMerged, false);
+  assert.equal(report.mirrorCurrent, true);
   assert.equal(report.fromSha, newer);
   assert.equal(report.intoSha, git(repo, "rev-parse", "develop"));
   for (const name of ["mirror-clean", "merge", "ancestry", "additive-only", "upstream-skills-intact", "source-untouched"]) {

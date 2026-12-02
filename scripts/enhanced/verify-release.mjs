@@ -110,8 +110,12 @@ record("source-known", sourceKnown, sourceKnown ? undefined : `${repo} does not 
 if (!sourceKnown) await finish();
 
 // dist shares no history with the source: it can never be merged into or from it.
-git(local, "fetch", "--quiet", repo, "+refs/heads/*:refs/source/*");
-record("separate-history", !git(local, "merge-base", commit, release.sourceSha).ok);
+const fetchedSource = git(local, "fetch", "--quiet", repo, "+refs/*:refs/source/*").ok && git(local, "cat-file", "-e", `${release.sourceSha}^{commit}`).ok;
+record(
+  "separate-history",
+  fetchedSource && !git(local, "merge-base", commit, release.sourceSha).ok,
+  fetchedSource ? undefined : "the source commit could not be fetched, so sharing no history with it cannot be shown",
+);
 
 // Rebuild from the recorded source and compare file by file with the commit.
 const checkout = join(scratch, "source");

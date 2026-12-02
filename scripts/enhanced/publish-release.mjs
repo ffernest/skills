@@ -87,8 +87,8 @@ const sourceSha = commitOf(values.source);
 const upstreamSyncSha = commitOf(values["upstream-sync"]);
 
 // Where it goes. A configured remote name is looked up, anything else is a URL or path.
-const named = git(repo, "remote", "get-url", values.remote).out;
-const remoteUrl = named || (existsSync(values.remote) ? resolvePath(values.remote) : values.remote);
+const configuredUrl = git(repo, "remote", "get-url", values.remote).out;
+const remoteUrl = configuredUrl || (existsSync(values.remote) ? resolvePath(values.remote) : values.remote);
 
 // 1. A tag never moves: refuse if it exists on the remote or in this repository.
 if (git(repo, "rev-parse", "--verify", "--quiet", `refs/tags/${tag}`).ok) refuse(`${tag} already exists in ${repo}`);

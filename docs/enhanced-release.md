@@ -36,8 +36,12 @@ It fetches `dist` and the tag, checks the record, the notes and the history, reb
 
 ## Install a release
 
-- Follow releases: `ffernest/skills@dist`. Pin one: `ffernest/skills@enhanced-v0.1.0`.
+- Follow releases: the `dist` branch. Pin one: the tag `enhanced-v0.1.0`. Each command below takes the branch or the tag as its ref. The `owner/repo@ref` shorthand was not exercised, so use the URL forms.
 - Claude Code: `claude plugin marketplace add https://github.com/ffernest/skills.git#dist`, then `claude plugin install enhanced-engineering-skills@enhanced-skills`.
 - Codex: `codex plugin marketplace add https://github.com/ffernest/skills.git --ref dist`, then `codex plugin add enhanced-engineering-skills@enhanced-skills`.
 - Cursor: `npx skills@1.10.0 add https://github.com/ffernest/skills.git#dist -a cursor`.
 - Remove the upstream plugin first: both would register each upstream skill (ADR 1000, decision 2).
+
+## Protect the refs on GitHub
+
+The scripts never force-push `dist` and never move a tag, but only by what they do: nothing on the remote stops another person or tool. Set a branch rule on `dist` that blocks force pushes and deletion, and a tag rule on `enhanced-v*` that blocks updates and deletion. The tests run against a remote configured that way (`receive.denyNonFastForwards`, `receive.denyDeletes`).

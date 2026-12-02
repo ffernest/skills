@@ -46,7 +46,9 @@ if (Boolean(options.source) !== Boolean(options.ref)) {
 if (harnesses.length === 0) harnesses.push("claude", "codex");
 
 const scratch = mkdtempSync(join(tmpdir(), "bundle-smoke-"));
-const bundle = join(scratch, "bundle");
+// A release's gate passes the bundle it will publish, so the install is checked on
+// that artifact and not on a rebuild of it.
+const bundle = process.env.RELEASE_BUNDLE ?? join(scratch, "bundle");
 const cwd = join(scratch, "work");
 mkdirSync(cwd);
 
@@ -241,7 +243,7 @@ try {
   if (options.source) {
     // What the ref holds is the expectation: the installs must load exactly it.
     await run("git", ["clone", "--quiet", "--branch", options.ref, options.source, bundle], process.env);
-  } else {
+  } else if (!process.env.RELEASE_BUNDLE) {
     await run(
       process.execPath,
       [join(dirname(fileURLToPath(import.meta.url)), "build-bundle.mjs"), "--out", bundle],

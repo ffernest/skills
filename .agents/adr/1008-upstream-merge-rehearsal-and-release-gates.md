@@ -22,4 +22,7 @@ Ticket 18 of the enhanced workflows makes pulling upstream and cutting a release
 - The shipped gates run the Antigravity and Cursor live checks, so a release needs those two logged in. The Cursor check makes one cheap model call.
 - The rehearsal's default gates repeat what the bundle job already runs. They are kept in one job so that a red merge rehearsal is one failing check with all the context.
 - `publish-release.mjs` does not require the source commit to be on `main`. The release decision, and the pull request into `main`, stay the user's.
+- This replaces ADR 1000's "nothing publishes `dist` yet": ticket 18 is that publishing.
+- Not covered: T29's "stable distribution" (nothing compares the downstream part of the bundle before and after a merge), and T20's "install" for upstream's own plugin (the bundle is installed, upstream's is not). The rehearsal does not fail on a stale mirror (it reports `mirrorCurrent`), so CI rehearses what `upstream-sync` holds, not `upstream/main`.
+- Only the Claude Code and Codex install gates take the exact bundle to be published (`RELEASE_BUNDLE`). The Cursor and Antigravity gates build their own, and `verify-release` is what shows the published files match a rebuild.
 - The contract lists nine upstream skills and `.agents/invocation.md`. A new dependency on an upstream file needs an entry in `upstream-contract.json` in the same change.

@@ -2,11 +2,12 @@
 // Tests assert only on exit codes, JSON output and the lock file's bytes.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { write } from "./fixtures/git-fixture.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "upstream-contract.mjs");
@@ -14,11 +15,6 @@ const LOCK = "scripts/enhanced/upstream-contract.json";
 
 const temps = [];
 after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
-
-function write(root, path, content) {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
-}
 
 /** A tree holding two depended-on upstream skills and a lock that names them. */
 function fixture() {

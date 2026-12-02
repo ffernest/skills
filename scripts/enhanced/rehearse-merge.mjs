@@ -93,7 +93,8 @@ function record(name, ok, detail) {
 const isAncestor = (cwd, older, newer) => git(cwd, "merge-base", "--is-ancestor", older, newer).ok;
 
 const scratch = mkdtempSync(join(tmpdir(), "rehearsal-"));
-const report = { into: values.into, from: values.from, intoSha, fromSha, upstreamSha };
+// The mirror lagging upstream is worth saying, but it is the maintainer's to advance, not a failure.
+const report = { into: values.into, from: values.from, intoSha, fromSha, upstreamSha, mirrorCurrent: fromSha === upstreamSha };
 
 function finish() {
   rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });

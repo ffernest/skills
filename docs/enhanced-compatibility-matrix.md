@@ -20,10 +20,10 @@ The generated bundle holds one manifest per host, all naming the same skills (th
 
 | Host | Manifest in the bundle | Local install route | Published route |
 | --- | --- | --- | --- |
-| Claude Code | `.claude-plugin/marketplace.json` (the entry is the manifest, no `version`) | `claude plugin marketplace add <bundle>` then `claude plugin install enhanced-engineering-skills@enhanced-skills` | `ffernest/skills@dist` or `@enhanced-vX.Y.Z`, **not tested** against `github.com`: only a local remote was exercised (below) |
+| Claude Code | `.claude-plugin/marketplace.json` (the entry is the manifest, no `version`) | `claude plugin marketplace add <bundle>` then `claude plugin install enhanced-engineering-skills@enhanced-skills` | `<git url>#dist` or `#enhanced-vX.Y.Z`, **not tested** against `github.com`: only a local remote was exercised (below) |
 | Codex | the same file | `codex plugin marketplace add <bundle>` then `codex plugin add enhanced-engineering-skills@enhanced-skills` | as above, **not tested** |
 | Antigravity CLI | `.antigravity-plugin/plugin.json` | `agy plugin install <bundle directory>` | **unsupported** for a custom marketplace (below); `agy plugin install <github tree URL>` **not tested** |
-| Cursor CLI | `.cursor-plugin/plugin.json` | `cursor-agent --plugin-dir <bundle>` for a session, or `npx skills@1.10.0 add <bundle> -a cursor -y` for a workspace | `npx skills add ffernest/skills@dist`, **not tested** against `github.com` (the local-remote check is below); `cursor-agent plugin marketplace add <git url>` registers the repo against the account, so it was **not run** |
+| Cursor CLI | `.cursor-plugin/plugin.json` | `cursor-agent --plugin-dir <bundle>` for a session, or `npx skills@1.10.0 add <bundle> -a cursor -y` for a workspace | `npx skills add <git url>#dist -a cursor`, **not tested** against `github.com` (the local-remote check is below); `cursor-agent plugin marketplace add <git url>` registers the repo against the account, so it was **not run** |
 
 `--version X.Y.Z` on the build writes the release version into the Antigravity and Cursor manifests only. `--zip-dir <dir>` also writes `enhanced-engineering-skills-X.Y.Z.zip` and `enhanced-engineering-skills-X.Y.Z.zip.sha256`. The zip is deterministic (sorted paths, a fixed timestamp, each file's executable bit kept), so one digest names one release. That holds for one Node and zlib build: deflate output can differ between zlib versions, so a digest is only comparable for a zip built by the same toolchain, and the published digest is the one in the release.
 
