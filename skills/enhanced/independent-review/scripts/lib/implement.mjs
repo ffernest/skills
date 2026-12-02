@@ -7,22 +7,29 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { withLock, writeAtomically } from "./files.mjs";
-import { awaiting, roundsLeft } from "./gate.mjs";
-import { commitsSince, gitDirectory, isAncestor, pinHead, repositoryRoot, uncommittedPaths } from "./git.mjs";
+import { awaiting, roundsLeft, where } from "./gate.mjs";
+import { commitsSince, gitDirectory, isAncestor, pinHead, uncommittedPaths } from "./git.mjs";
 import { resolves } from "./gate-outcome.mjs";
 import { readLedger } from "./ledger.mjs";
 import { Blocked } from "./outcome.mjs";
 import { jsonText } from "./run.mjs";
 import { schemaErrors } from "./schema.mjs";
 import { assertNoSecrets } from "./secrets.mjs";
-import { STATUS, locateTicket, readTicket, statusLine } from "./ticket.mjs";
+import { STATUS, readTicket, statusLine } from "./ticket.mjs";
 
 const statePath = (repo, located) => join(repo, located.featureDir, "reviews", located.id, "implement.json");
 
-function where(ticket) {
-  const repo = repositoryRoot(process.cwd());
-  return { repo, located: locateTicket(repo, ticket, process.cwd()) };
-}
+const PHASE = Object.freeze({
+  notBegun: "not-begun",
+  implement: "implement",
+  uncommitted: "uncommitted",
+  review: "review",
+  remediate: "remediate",
+  close: "close",
+  done: "done",
+});
+
+const ticketStatusOf = (repo, located) => statusLine(readTicket(join(repo, located.path))).status;
 
 /** The saved state, or null when none was ever begun. */
 function readState(repo, located) {
@@ -46,38 +53,56 @@ function readState(repo, located) {
 const implementationPaths = (repo, located) =>
   uncommittedPaths(repo).filter((path) => path !== located.path && path !== located.specPath);
 
-/** A run that the gate resolved and a later reopen took the ticket out of. */
-const finished = (ledger, ticketStatus) =>
-  Boolean(ledger?.closed && resolves(ledger.closed.outcome) && ticketStatus !== STATUS.resolved);
+/** The gate resolved the ticket in its last close. */
+const resolvedByGate = (ledger) => Boolean(ledger?.closed && resolves(ledger.closed.outcome));
 
-function phaseOf({ head, commits, uncommitted, ledger, ticketStatus }) {
-  const rounds = ledger?.rounds.length ?? 0;
-  const owed = (ledger?.findings ?? []).map((f) => ({ key: f.key, awaiting: awaiting(f) })).filter((f) => f.awaiting);
+/**
+ * A run the gate resolved and a later reopen took the ticket out of `resolved`.
+ * A run begun after that reopen has taken no round yet, so it is not this one.
+ */
+const finished = (state, ledger, ticketStatus) =>
+  resolvedByGate(ledger) && ticketStatus !== STATUS.resolved && ledger.rounds.length > state.roundsBefore;
+
+/**
+ * Where the run stands. Only the rounds taken since the run began count: the
+ * ledger of a reopened ticket still holds an earlier run's rounds and outcome,
+ * and those say nothing of this run's code.
+ */
+function phaseOf({ head, commits, uncommitted, ledger, roundsBefore, ticketStatus }) {
+  const runRounds = ledger?.rounds.slice(roundsBefore) ?? [];
+  const owed = (ledger?.findings ?? [])
+    .filter((f) => f.round > roundsBefore)
+    .map((f) => ({ key: f.key, awaiting: awaiting(f) }))
+    .filter((f) => f.awaiting);
   const left = ledger ? roundsLeft(ledger) : null;
-  const reviewed = ledger?.rounds.at(-1)?.targetSha === head;
+  const reviewed = runRounds.at(-1)?.targetSha === head;
 
-  if (ticketStatus === STATUS.resolved && ledger?.closed && resolves(ledger.closed.outcome)) {
-    return { phase: "done", owed, next: "Nothing to do. Report the run." };
+  if (ticketStatus === STATUS.resolved && resolvedByGate(ledger)) {
+    return { phase: PHASE.done, owed, next: "Nothing to do. Report the run." };
   }
   if (uncommitted.length > 0) {
     return {
-      phase: "uncommitted",
+      phase: PHASE.uncommitted,
       owed,
       next: "An earlier session left work uncommitted. Check it against the ticket, finish it and commit it. Do not start it again.",
     };
   }
   if (owed.length > 0) {
-    return { phase: "remediate", owed, next: "Resolve the findings that await an answer or a fix." };
+    return { phase: PHASE.remediate, owed, next: "Resolve the findings that await an answer or a fix." };
   }
-  if (rounds === 0) {
+  if (runRounds.length === 0) {
     return commits.length === 0
-      ? { phase: "implement", owed, next: "Inspect the code against each criterion and implement only what is missing." }
-      : { phase: "review", owed, next: "Run the first review round on the commits above." };
+      ? { phase: PHASE.implement, owed, next: "Inspect the code against each criterion and implement only what is missing." }
+      : {
+          phase: PHASE.review,
+          owed,
+          next: "Commits exist, but a commit is not a finished ticket. Inspect each criterion against them, finish what is missing, then run the first review round.",
+        };
   }
   if (!reviewed && left > 0) {
-    return { phase: "review", owed, next: "HEAD moved since the last round. Run the next review round." };
+    return { phase: PHASE.review, owed, next: "HEAD moved since the last round. Run the next review round." };
   }
-  return { phase: "close", owed, next: "Close the gate. A standing finding is the user's to settle." };
+  return { phase: PHASE.close, owed, next: "Close the gate. A standing finding is the user's to settle." };
 }
 
 /** What a run is, for `implement-begin` and `implement-status` alike. */
@@ -86,7 +111,15 @@ function view({ repo, located, state, ticketStatus }) {
   const ledger = readLedger(repo, located);
   const commits = commitsSince(repo, state.baseSha);
   const uncommitted = implementationPaths(repo, located);
-  const { phase, owed, next } = phaseOf({ head, commits, uncommitted, ledger, ticketStatus });
+  const { phase, owed, next } = phaseOf({
+    head,
+    commits,
+    uncommitted,
+    ledger,
+    roundsBefore: state.roundsBefore,
+    ticketStatus,
+  });
+  const runRounds = (ledger?.rounds.length ?? 0) - state.roundsBefore;
   return {
     ticket: located.path,
     ticketStatus,
@@ -98,10 +131,10 @@ function view({ repo, located, state, ticketStatus }) {
     checks: state.checks,
     commits,
     uncommitted,
-    rounds: ledger?.rounds.length ?? 0,
+    rounds: runRounds,
     roundsLeft: ledger ? roundsLeft(ledger) : null,
     awaiting: owed,
-    closed: ledger?.closed ?? null,
+    closed: runRounds > 0 || ticketStatus === STATUS.resolved ? (ledger?.closed ?? null) : null,
     phase,
     next,
   };
@@ -109,15 +142,15 @@ function view({ repo, located, state, ticketStatus }) {
 
 export function implementStatus({ ticket }) {
   const { repo, located } = where(ticket);
-  const ticketStatus = statusLine(readTicket(join(repo, located.path))).status;
+  const ticketStatus = ticketStatusOf(repo, located);
   const state = readState(repo, located);
   const ledger = readLedger(repo, located);
-  if (!state || finished(ledger, ticketStatus)) {
+  if (!state || finished(state, ledger, ticketStatus)) {
     return {
       ticket: located.path,
       ticketStatus,
       begun: false,
-      phase: "not-begun",
+      phase: PHASE.notBegun,
       next: "Agree the test seams and the checks with the user, then implement-begin.",
     };
   }
@@ -126,7 +159,7 @@ export function implementStatus({ ticket }) {
 
 export function implementBegin({ ticket, seams, check = [] }) {
   const { repo, located } = where(ticket);
-  const ticketStatus = statusLine(readTicket(join(repo, located.path))).status;
+  const ticketStatus = ticketStatusOf(repo, located);
   if (ticketStatus === STATUS.resolved) {
     throw new Blocked(
       "ticket-resolved",
@@ -145,7 +178,7 @@ export function implementBegin({ ticket, seams, check = [] }) {
     const { branch, targetSha } = pinHead(repo);
     const state = readState(repo, located);
     const ledger = readLedger(repo, located);
-    if (state && !finished(ledger, ticketStatus)) {
+    if (state && !finished(state, ledger, ticketStatus)) {
       if (state.branch !== branch) {
         throw new Blocked("branch-changed", `This run began on ${state.branch}. Check it out again to resume.`, [branch]);
       }
@@ -166,11 +199,12 @@ export function implementBegin({ ticket, seams, check = [] }) {
         dirty,
       );
     }
-    const next = {
+    const fresh = {
       schemaVersion: 1,
       ticket: located.path,
       branch,
       baseSha: targetSha,
+      roundsBefore: ledger?.rounds.length ?? 0,
       seams,
       checks: check,
       startedAt: new Date().toISOString(),
@@ -180,7 +214,7 @@ export function implementBegin({ ticket, seams, check = [] }) {
       ],
     };
     mkdirSync(dirname(statePath(repo, located)), { recursive: true });
-    writeAtomically(statePath(repo, located), jsonText(next));
-    return { resumed: false, ...view({ repo, located, state: next, ticketStatus }) };
+    writeAtomically(statePath(repo, located), jsonText(fresh));
+    return { resumed: false, ...view({ repo, located, state: fresh, ticketStatus }) };
   });
 }

@@ -96,6 +96,7 @@ test("a fresh start records the branch, the base HEAD, the seams and the checks"
     ticket: TICKET,
     branch: "main",
     baseSha: head,
+    roundsBefore: 0,
     seams: SEAMS,
     checks: ["npm test", "npm run typecheck"],
     startedAt: readJson(join(repo, STATE_FILE)).startedAt,
@@ -322,6 +323,16 @@ test("a ticket reopened after a finished run starts a new run from the current H
   assert.deepEqual(readJson(join(repo, STATE_FILE)).previousRuns, [
     { baseSha: first.baseSha, endedBy: "COMPLETE" },
   ]);
+
+  // The old run's round and outcome are not this run's: the code is inspected first.
+  assert.equal(json.phase, "implement");
+  assert.equal(json.rounds, 0);
+  assert.equal(json.closed, null);
+  assert.equal(status(repo).phase, "implement");
+
+  // Once this run has commits, its first round is owed, whatever the old ledger says.
+  commit(repo, "repair greet", { "src/greet.mjs": "export const greet = (n) => `Hello, ${n}`;\n" });
+  assert.equal(status(repo).phase, "review");
 });
 
 test("a state file that breaks its schema is refused", () => {

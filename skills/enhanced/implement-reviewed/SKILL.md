@@ -17,14 +17,15 @@ The helper CLI is `scripts/cli.mjs` in the `independent-review` skill's folder. 
 
 The ticket is `.scratch/<feature>/issues/<NN>-<slug>.md`. Given only a number, look for it, and ask when more than one feature has it. State its title. Read it, the feature's `spec.md`, and any earlier reports under `.scratch/<feature>/reviews/<NN>-<slug>/` (an earlier audit's findings tell a reopened ticket's failed criteria).
 
-Run `implement-status --ticket <path>`. Its `phase` says where to go, and `commits`, `uncommitted` and `awaiting` say what is already done. **Commits since the base are finished work: never write them again.**
+Run `implement-status --ticket <path>`. Its `phase` says where to go, and `commits`, `uncommitted` and `awaiting` say what is already done. **Commits since the base are work already done: never write them again.**
 
 | `phase` | Do |
 |---|---|
 | `not-begun` | Steps 2 to 4, then 5 |
 | `implement` | Step 5 |
 | `uncommitted` | An earlier session left work in the tree. Read `git status` and `git diff`, check it against the ticket, finish what is missing and commit it as step 5 says. Do not start the work again |
-| `review`, `remediate`, `close` | Step 6, which resumes the loop where its ledger left it |
+| `review`, with `rounds` 0 | Commits exist, but a commit is not a finished ticket: do step 5's inspection against them, finish what is missing, then step 6 |
+| `review` after a round, `remediate`, `close` | Step 6, which resumes the loop where its ledger left it |
 | `done` | Report as step 8 says and stop |
 
 A resumed run reuses the `seams` and `checks` the user agreed, so ask nothing again.

@@ -41,7 +41,7 @@ const now = () => new Date().toISOString();
 const CHECK_TIMEOUT_MS = 30 * 60 * 1000;
 const OUTPUT_TAIL = 2000;
 
-function where(ticket) {
+export function where(ticket) {
   const repo = repositoryRoot(process.cwd());
   return { repo, located: locateTicket(repo, ticket, process.cwd()) };
 }
