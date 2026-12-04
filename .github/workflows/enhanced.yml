@@ -35,6 +35,11 @@ jobs:
       - name: Check frontmatter
         run: npm run check-frontmatter
 
+      # CLAUDE.md bans em-dashes in repo prose. `check-all.mjs` runs this and the
+      # other checks and the tests together, for a person at their desk.
+      - name: Check there are no em-dashes
+        run: node scripts/enhanced/check-no-emdash.mjs
+
       # Fails when an upstream skill the bundle depends on has changed. After
       # reading the upstream diff, `upstream-contract.mjs pin` re-pins it.
       - name: Check the upstream contract

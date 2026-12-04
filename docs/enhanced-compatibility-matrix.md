@@ -10,8 +10,8 @@ Installation compatibility (the host discovers the skills and a person can invok
 | --- | --- | --- |
 | Claude Code | 2.1.334 (CI pins 2.1.333) | `claude --version` |
 | Codex | codex-cli 0.172.0 | `codex --version` |
-| Antigravity CLI | `agy` 1.5.21 | `agy --version` |
-| Cursor CLI | `cursor-agent` 2026.12.01-2cce722 | `cursor-agent --version` |
+| Antigravity CLI | `agy` 1.5.22 for the release gates; the observations below that name 1.5.21 were made on 1.5.21 | `agy --version` |
+| Cursor CLI | `cursor-agent` 2026.12.02-5c6ebdc | `cursor-agent --version` |
 | skills.sh CLI | `skills@1.10.0`, on Node 22.17.1 (it asks for 22.20 and only warns) | `npx skills@1.10.0` |
 
 ## Install routes
