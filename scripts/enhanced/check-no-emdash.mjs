@@ -3,7 +3,8 @@
 //
 //   node scripts/enhanced/check-no-emdash.mjs [--root <repo>]
 //
-// Scans every tracked text file for U+2014 and names each line it finds. The
+// Scans every text file git knows or would add (tracked, or new and not ignored)
+// for U+2014 and names each line it finds, so a file fails before its commit. The
 // rule is mechanical, so it is checked here and not left to the reviewer.
 // CHANGELOG.md is skipped because changesets writes it, and package-lock.json
 // because npm does.
@@ -15,14 +16,14 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const EM_DASH = "—";
+const EM_DASH = "\u2014";
 const TEXT = new Set([".md", ".mdx", ".mjs", ".js", ".ts", ".json", ".yml", ".yaml", ".html", ".sh", ".txt"]);
 const GENERATED = new Set(["CHANGELOG.md", "package-lock.json"]);
 
 const { values } = parseArgs({ options: { root: { type: "string" } } });
 const root = values.root ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const listed = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 if (listed.status !== 0) {
   console.error(`git ls-files failed in ${root}: ${listed.stderr.trim()}`);
   process.exit(2);

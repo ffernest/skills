@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { git, write } from "./fixtures/git-fixture.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "check-no-emdash.mjs");
-const DASH = "—";
+const DASH = "\u2014";
 
 const temps = [];
 after(() => temps.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -62,9 +62,17 @@ test("the generated CHANGELOG and lockfile, and files that are not text, are lef
   assert.equal(status, 0);
 });
 
-test("an untracked file is not scanned, since the rule is about what is committed", () => {
+test("a new file that is not added yet is scanned, so the check fails before the commit and not after it", () => {
   const root = repo({ "docs/a.md": "Clean.\n" });
   write(root, "docs/draft.md", `Draft ${DASH} not added.\n`);
+  const { status, report } = check(root);
+  assert.equal(status, 1);
+  assert.deepEqual(report.found, [{ file: "docs/draft.md", line: 1 }]);
+});
+
+test("a gitignored file is not scanned", () => {
+  const root = repo({ ".gitignore": "scratch/\n", "docs/a.md": "Clean.\n" });
+  write(root, "scratch/notes.md", `Notes ${DASH} private.\n`);
   assert.equal(check(root).status, 0);
 });
 
