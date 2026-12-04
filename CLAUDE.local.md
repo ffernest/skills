@@ -14,6 +14,10 @@ Issues live as local markdown files under `.scratch/<feature>/`. See `docs/agent
 
 Single-context: `GLOSSARY.md` at the repo root, ADRs in `.agents/adr/`. See `docs/agents/domain.md`.
 
+### Standards
+
+Review reads `CODING_STANDARDS.md`: the judgement calls only. Mechanical rules are checks, listed in its first table.
+
 ### Checks
 
 `node scripts/enhanced/check-all.mjs` runs every downstream check and the full test suite, and `--quick` skips the suite. Upstream's `package.json` stays unedited, so this is the test command. Release: `docs/enhanced-release.md`. Install: `docs/enhanced-install.md`. What was verified on which host: `docs/enhanced-compatibility-matrix.md`.
